@@ -5,7 +5,7 @@
 VoxCodexNS = VoxCodexNS or {}
 local NS = VoxCodexNS
 
-NS.VERSION = "5.3"
+NS.VERSION = "5.4"
 NS.MAX_LEVEL = 60
 
 NS.CLASS_COLORS = {

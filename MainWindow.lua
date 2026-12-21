@@ -1,7 +1,8 @@
 -- VoxCodex - MainWindow.lua (StudioVoxario)
--- v5.0: Flat Dark & Gold UI (960x620), Master-Detail Wiki, interaktivni Classy & Specy,
--- Talent Roadmap podle levelu s ikonami a integrace se standardni WorldMapFrame (M)
--- 100% ciste ASCII a nativni WoW API (WoW Forever 1.60.2)
+-- v5.4: Flat Dark & Gold UI (960x620), podpora VSECH 9 class, Master-Detail Wiki,
+-- interaktivni Classy & Specy, Talent Roadmap podle levelu, realne WoW itemy v Profesich,
+-- pruvodce pro novacky a presne otevirani zon na WorldMapFrame (M)
+-- 100% ciste ASCII a nativni WoW API (WoW Forever 1.60.1 / 1.60.2)
 
 local NS = VoxCodexNS
 
@@ -20,14 +21,15 @@ local uiState = {
     selectedClassId = nil,      -- nil = automaticky aktivni classa postavy
     selectedSpecId = nil,       -- nil = prvni spec vybrane classy
     -- Talenty & Buildy
-    buildMode = nil,            -- nil = auto dle levelu (arms_lvl / fury_lvl / pve_60 / pvp_60)
+    buildMode = nil,            -- nil = auto dle classy a levelu
+    lastBuildClass = nil,       -- sleduje zmenu classy pro reset buildu
     -- BiS Gear
     gearTier = "pre",           -- pre | bis
     -- Profese & Crafting
     selectedProfId = nil,       -- nil = automaticky prvni naucena profese postavy
     profSubTab = "leveling",    -- leveling | profit | class
     -- Modal
-    modalMode = nil,            -- nil | "settings" | "about"
+    modalMode = nil,            -- nil | "settings" | "about" | "guide"
 }
 
 local TABS = {
@@ -40,7 +42,7 @@ local TABS = {
     { id = "cheatsheet",  title = "TAHAK PRO HRANI",  sub = "Staty, rotace, buffy",   icon = "Interface\\Icons\\INV_Misc_Book_09" },
 }
 
-local BUILD_MODE_ORDER = {
+local FALLBACK_BUILD_MODES = {
     { id = "arms_lvl", label = "2H Arms Leveling", width = 132 },
     { id = "fury_lvl", label = "DW Fury Leveling", width = 132 },
     { id = "pve_60",   label = "PvE Raid 60",      width = 104 },
@@ -48,9 +50,38 @@ local BUILD_MODE_ORDER = {
 }
 
 local TREE_COLORS = {
-    Arms       = { hex = "f59e0b", rgb = { 0.96, 0.62, 0.04 } },
-    Fury       = { hex = "ef4444", rgb = { 0.94, 0.27, 0.27 } },
-    Protection = { hex = "60a5fa", rgb = { 0.38, 0.65, 0.98 } },
+    -- Warrior
+    Arms            = { hex = "f59e0b", rgb = { 0.96, 0.62, 0.04 } },
+    Fury            = { hex = "ef4444", rgb = { 0.94, 0.27, 0.27 } },
+    Protection      = { hex = "60a5fa", rgb = { 0.38, 0.65, 0.98 } },
+    -- Paladin & Priest
+    Holy            = { hex = "fde047", rgb = { 0.99, 0.88, 0.28 } },
+    Retribution     = { hex = "f472b6", rgb = { 0.96, 0.45, 0.71 } },
+    Discipline      = { hex = "e2e8f0", rgb = { 0.89, 0.91, 0.94 } },
+    Shadow          = { hex = "a855f7", rgb = { 0.66, 0.33, 0.97 } },
+    -- Hunter
+    ["Beast Mastery"] = { hex = "4ade80", rgb = { 0.29, 0.87, 0.50 } },
+    Marksmanship    = { hex = "facc15", rgb = { 0.98, 0.80, 0.08 } },
+    Survival        = { hex = "fb923c", rgb = { 0.98, 0.57, 0.24 } },
+    -- Rogue
+    Assassination   = { hex = "22c55e", rgb = { 0.13, 0.77, 0.37 } },
+    Combat          = { hex = "f59e0b", rgb = { 0.96, 0.62, 0.04 } },
+    Subtlety        = { hex = "c084fc", rgb = { 0.75, 0.52, 0.99 } },
+    -- Shaman & Druid
+    Elemental       = { hex = "38bdf8", rgb = { 0.22, 0.74, 0.97 } },
+    Enhancement     = { hex = "f97316", rgb = { 0.98, 0.45, 0.09 } },
+    Restoration     = { hex = "34d399", rgb = { 0.20, 0.83, 0.60 } },
+    Balance         = { hex = "fbbf24", rgb = { 0.98, 0.75, 0.14 } },
+    ["Feral Combat"]= { hex = "fb7185", rgb = { 0.98, 0.44, 0.52 } },
+    Feral           = { hex = "fb7185", rgb = { 0.98, 0.44, 0.52 } },
+    -- Mage
+    Arcane          = { hex = "c084fc", rgb = { 0.75, 0.52, 0.99 } },
+    Fire            = { hex = "ef4444", rgb = { 0.94, 0.27, 0.27 } },
+    Frost           = { hex = "38bdf8", rgb = { 0.22, 0.74, 0.97 } },
+    -- Warlock
+    Affliction      = { hex = "a855f7", rgb = { 0.66, 0.33, 0.97 } },
+    Demonology      = { hex = "818cf8", rgb = { 0.51, 0.55, 0.97 } },
+    Destruction     = { hex = "f97316", rgb = { 0.98, 0.45, 0.09 } },
 }
 
 local tabButtons = {}
@@ -483,6 +514,7 @@ local function BuildAdvisorDashboard(parent)
     local statLbl = statBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     statLbl:SetPoint("BOTTOM", statBox, "BOTTOM", 0, 5)
     statLbl:SetText("|cff8c8270PRE-RAID / BIS SLOTU|r")
+    dash.statLbl = statLbl
 
     local warnBox = CreateFrame("Frame", nil, hero, NS.BACKDROP_TEMPLATE)
     warnBox:SetPoint("LEFT", statBox, "RIGHT", 10, 0)
@@ -549,7 +581,7 @@ local function BuildAdvisorDashboard(parent)
         dash.dungRows[i] = dr
     end
 
-    local openMapBtn = CreateFlatButton(leftCard, nil, 331, 26, "Ukazat zonu na herni mape (M) ->", function()
+    local openMapBtn = CreateFlatButton(leftCard, nil, 331, 26, "Ukazat oblast na herni mape (M) ->", function()
         if dash.recZoneId and NS.OpenWorldMapForZone then
             NS.OpenWorldMapForZone(dash.recZoneId)
         elseif NS.OpenWorldMapContinent then
@@ -571,7 +603,8 @@ local function BuildAdvisorDashboard(parent)
 
     local checkTag = CreateBadge(rightCard, NS.THEME.bgInset, NS.THEME.borderInset, "8c8270")
     checkTag:SetPoint("TOPRIGHT", rightCard, "TOPRIGHT", -12, -10)
-    checkTag:SetBadgeText("Dle checklistu")
+    checkTag:SetBadgeText("Pro tvuj level")
+    dash.checkTag = checkTag
 
     local itemInset = CreateFrame("Button", nil, rightCard, NS.BACKDROP_TEMPLATE)
     itemInset:SetPoint("TOPLEFT", rightCard, "TOPLEFT", 12, -36)
@@ -673,16 +706,26 @@ local function RefreshAdvisorDashboard()
             .. "   |cff8c8270*   Zona:|r |cffe8e2d5" .. p.zone .. "|r"
             .. "   |cff8c8270*   Build:|r |cffe5c158" .. adv.build.title .. "|r"
     )
-    dash.statNum:SetText("|cffe8e2d5" .. adv.doneCount .. " / " .. adv.totalCount .. "|r")
+    if p.level < 50 then
+        dash.statNum:SetText("|cff34d399Lvl " .. p.level .. " / 60|r")
+        if dash.statLbl then dash.statLbl:SetText("|cff8c8270POSTUP LEVELINGU|r") end
+    else
+        dash.statNum:SetText("|cffe8e2d5" .. adv.doneCount .. " / " .. adv.totalCount .. "|r")
+        if dash.statLbl then dash.statLbl:SetText("|cff8c8270PRE-RAID / BIS SLOTU|r") end
+    end
 
     if adv.warning then
+        NS.ApplyFlatBackdrop(dash.warnBox, NS.THEME.bgAmber, NS.THEME.borderAmber)
         dash.warnBox.txt:SetText("|cfffbbf24POZOR:|r |cffe8e2d5" .. adv.warning .. "|r")
         dash.warnBox:Show()
     elseif adv.stayInCurrent then
+        NS.ApplyFlatBackdrop(dash.warnBox, NS.THEME.bgTeal, NS.THEME.borderTeal)
         dash.warnBox.txt:SetText("|cff34d399IDEALNI ZONA:|r |cffe8e2d5Jsi primo v idealni lokaci pro Lvl " .. p.level .. " (" .. p.faction .. "). Pokracuj zde!|r")
         dash.warnBox:Show()
     else
-        dash.warnBox:Hide()
+        NS.ApplyFlatBackdrop(dash.warnBox, NS.THEME.bgInset, NS.THEME.borderGoldSoft)
+        dash.warnBox.txt:SetText("|cffe5c158TIP PRO NOVACKY:|r |cffb5aa97Klikni nahore na 'Jak zacit?' nebo stiskni M pro barevne levely zon na mape.|r")
+        dash.warnBox:Show()
     end
 
     dash.lvlBadge:SetBadgeText("Lvl " .. adv.recZone.minLvl .. "-" .. adv.recZone.maxLvl)
@@ -705,8 +748,19 @@ local function RefreshAdvisorDashboard()
     if adv.topUpgrade then
         local u = adv.topUpgrade
         dash.slotLbl:SetText("|cff8c8270SLOT:|r  |cffe8e2d5" .. string.upper(u.slotGuide.slotCs) .. "|r")
-        dash.tierBadge:SetBadgeText(u.tier == "bis" and "RAID BIS CIL" or "PRE-RAID CIL")
-        dash.itemName:SetText("|cffa335ee" .. string.upper(u.item.name) .. "|r")
+        if u.tier == "leveling" then
+            NS.ApplyFlatBackdrop(dash.tierBadge, NS.THEME.bgTeal, NS.THEME.borderTeal)
+            dash.tierBadge.colorHex = "34d399"
+            dash.tierBadge:SetBadgeText("LEVELING CIL")
+            if dash.checkTag then dash.checkTag:SetBadgeText("Pro Lvl " .. p.level) end
+            dash.itemName:SetText("|cff38bdf8" .. string.upper(u.item.name) .. "|r")
+        else
+            NS.ApplyFlatBackdrop(dash.tierBadge, NS.THEME.bgPurple, NS.THEME.borderPurple)
+            dash.tierBadge.colorHex = "d8a8ff"
+            dash.tierBadge:SetBadgeText(u.tier == "bis" and "RAID BIS CIL" or "PRE-RAID CIL")
+            if dash.checkTag then dash.checkTag:SetBadgeText("Dle checklistu") end
+            dash.itemName:SetText("|cffa335ee" .. string.upper(u.item.name) .. "|r")
+        end
         dash.itemSrc:SetText("|cffe5c158Kde pada:|r |cffe8e2d5" .. u.item.src .. "|r")
         dash.upgReason:SetText("|cffb5aa97" .. u.reason .. "|r")
         dash.itemInset.itemId = u.item.id
@@ -714,6 +768,8 @@ local function RefreshAdvisorDashboard()
         dash.itemInset.itemSource = u.item.src
     else
         dash.slotLbl:SetText("|cff34d399VSE SPLNENO!|r")
+        NS.ApplyFlatBackdrop(dash.tierBadge, NS.THEME.bgTeal, NS.THEME.borderTeal)
+        dash.tierBadge.colorHex = "34d399"
         dash.tierBadge:SetBadgeText("FULL BIS")
         dash.itemName:SetText("|cff34d399Vsechny sloty checklistu jsou hotove!|r")
         dash.itemSrc:SetText("|cffe5c158Gratulace - jsi pripraven na nejtezsi WoW Forever raidy.|r")
@@ -1424,36 +1480,54 @@ end
 -- =========================================================================
 -- 4. TALENTY & BUILDY (Roadmap podle levelu + originalni ikony + DALSI KROK)
 -- =========================================================================
-local function GetDefaultBuildMode(level)
-    if level >= 60 then return "pve_60" end
-    if level >= 45 then return "fury_lvl" end
+local function GetDefaultBuildMode(build, level)
+    if not build then return "arms_lvl" end
+    if level >= 55 and build.defaultEndgameMode and build.modes and build.modes[build.defaultEndgameMode] then
+        return build.defaultEndgameMode
+    end
+    if build.defaultLevelingMode and build.modes and build.modes[build.defaultLevelingMode] then
+        return build.defaultLevelingMode
+    end
+    if build.modeOrder and build.modeOrder[1] then
+        return build.modeOrder[1].id
+    end
     return "arms_lvl"
 end
 
 local function RenderBuildsTab()
     local p = NS.GetDisplayPlayer()
-    local build, isExact = NS.GetActiveBuild(p.class)
-    local activeMode = uiState.buildMode or GetDefaultBuildMode(p.level)
-    if not build.modes[activeMode] then
-        activeMode = "arms_lvl"
+    local clsInfo = NS.GetClassInfo(p.class)
+    local clsCol = NS.CLASS_COLORS[p.class] or "ffffff"
+    local build = NS.GetActiveBuild(p.class)
+
+    if uiState.lastBuildClass ~= p.class then
+        uiState.lastBuildClass = p.class
+        uiState.buildMode = nil
     end
 
-    SetSubFilters(BUILD_MODE_ORDER, activeMode, function(id)
+    local modeOrder = (build and build.modeOrder) or FALLBACK_BUILD_MODES
+    local activeMode = uiState.buildMode or GetDefaultBuildMode(build, p.level)
+    if not (build and build.modes and build.modes[activeMode]) then
+        activeMode = GetDefaultBuildMode(build, p.level)
+        uiState.buildMode = activeMode
+    end
+
+    SetSubFilters(modeOrder, activeMode, function(id)
         uiState.buildMode = id
         NS.RefreshMainWindow()
     end)
 
     local modeData = build.modes[activeMode]
+    if not modeData then return end
     local entries = {}
 
     local progressHint = (p.level < 10)
-        and "Prvni talent bod ziskas na levelu 10 - nize vidis tvuj presny prvni cil."
-        or ("Tvuj aktualni level: Lvl " .. p.level .. " (dostupnych bodu: " .. tostring(math.max(0, p.level - 9)) .. " / 51). Zlate oznaceny blok je tvuj DALSI KROK!")
+        and "Prvni talent bod ziskas na levelu 10 (klavesa N) - nize vidis tvuj presny prvni cil."
+        or ("Jak to cist: Zelene [OK] uz mas mit hotove. Zlaty radek >> DALSI KROK << je talent, kam ted dej dalsi bod! (Lvl " .. p.level .. ", bodu: " .. tostring(math.max(0, p.level - 9)) .. "/51)")
 
     table.insert(entries, {
         isHeader = true,
-        title = "|cffe5c158" .. modeData.label .. "  (" .. modeData.split .. ")|r"
-            .. (isExact and "" or "  |cff8c8270[Vzor: Warrior]|r"),
+        title = "|cff" .. clsCol .. clsInfo.name .. "|r  |cff8c8270*|r  |cffe5c158" .. modeData.label .. "  (" .. modeData.split .. ")|r",
         badge = "|cff34d399Lvl " .. p.level .. " / 60|r",
         body = "|cffe8e2d5" .. modeData.desc .. "|r",
         sub = "|cffb5aa97" .. progressHint .. "|r",
@@ -1543,12 +1617,16 @@ local function RenderGearTab()
         if isDone then checkedTotal = checkedTotal + 1 end
     end
 
+    local subHint = (p.level < 50)
+        and ("Pozn. pro novacky: Toto je cilove vybaveni na Lvl 60. Tvoje aktualni leveling upgrady pro Lvl " .. p.level .. " najdes na uvodni zalozce CO TED?.")
+        or "Itemy nasazene na postave se automaticky zvyrazni zelene [NASAZENO]. Kliknutim muzes item odskrtnout rucne."
+
     table.insert(entries, {
         isHeader = true,
         title = "|cffe5c158" .. (uiState.gearTier == "pre" and "PRE-RAID BIS CHECKLIST" or "ENDGAME RAID BIS") .. " - " .. build.title .. "|r",
         badge = "|cff34d399" .. checkedTotal .. " / " .. #build.gear .. " splneno|r",
-        body = (isExact and "Najed mysi na item pro nativni WoW tooltip. Kliknutim rucne odskrtnes." or "Vzorovy BiS checklist (Fury Warrior)."),
-        sub = "Itemy nasazene na postave se automaticky zvyrazni zelene [NASAZENO].",
+        body = "Najed mysi na jakykoli item pro pravy WoW tooltip (staty a popis). Kliknutim si polozku odskrtnes.",
+        sub = subHint,
     })
 
     for _, g in ipairs(build.gear) do
@@ -1595,13 +1673,13 @@ local function RenderGearTab()
 end
 
 -- =========================================================================
--- 5B. PROFESE & CRAFTING (Ikony profesii + Leveling 1-300 / Vydelek & AH / Tipy pro classu)
+-- 5B. PROFESE & CRAFTING (Ikony profesii + realne WoW itemy + Leveling / AH / Classy)
 -- =========================================================================
 local function AcquireProfRow(idx)
     local row = profRowPool[idx]
     if row then return row end
 
-    row = CreateFrame("Frame", nil, mainFrame.profFrame.scrollChild, NS.BACKDROP_TEMPLATE)
+    row = CreateFrame("Button", nil, mainFrame.profFrame.scrollChild, NS.BACKDROP_TEMPLATE)
     row:SetWidth(690)
 
     local accent = row:CreateTexture(nil, "ARTWORK")
@@ -1609,6 +1687,18 @@ local function AcquireProfRow(idx)
     accent:SetPoint("TOPLEFT", row, "TOPLEFT", 1, -1)
     accent:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 1, 1)
     row.accentBar = accent
+
+    local iconBox = CreateFrame("Frame", nil, row, NS.BACKDROP_TEMPLATE)
+    iconBox:SetWidth(28)
+    iconBox:SetHeight(28)
+    iconBox:SetPoint("TOPLEFT", row, "TOPLEFT", 12, -8)
+    NS.ApplyFlatBackdrop(iconBox, NS.THEME.bgInset, NS.THEME.borderGoldSoft)
+    local iconTex = iconBox:CreateTexture(nil, "ARTWORK")
+    iconTex:SetPoint("TOPLEFT", iconBox, "TOPLEFT", 1, -1)
+    iconTex:SetPoint("BOTTOMRIGHT", iconBox, "BOTTOMRIGHT", -1, 1)
+    iconBox:Hide()
+    row.iconBox = iconBox
+    row.iconTex = iconTex
 
     local title = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     title:SetPoint("TOPLEFT", row, "TOPLEFT", 13, -8)
@@ -1634,6 +1724,28 @@ local function AcquireProfRow(idx)
     sub:SetJustifyH("LEFT")
     row.subText = sub
 
+    row:SetScript("OnEnter", function(self)
+        local r = self or this
+        if r.itemId or r.tooltipTitle then
+            NS.ApplyFlatBackdrop(r, NS.THEME.bgCardHover, NS.THEME.borderGold)
+            ShowItemOrCustomTooltip(r, r.itemId, r.tooltipTitle, r.tooltipBody, r.tooltipExtra)
+        end
+    end)
+    row:SetScript("OnLeave", function(self)
+        local r = self or this
+        NS.ApplyFlatBackdrop(r, r.baseBg or NS.THEME.bgCard, r.baseBr or NS.THEME.borderCard)
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    row:SetScript("OnClick", function(self)
+        local r = self or this
+        if r.itemId and IsShiftKeyDown and IsShiftKeyDown() and NS.GetItemInfoCompat then
+            local _, link = NS.GetItemInfoCompat(r.itemId)
+            if link and ChatEdit_InsertLink then
+                ChatEdit_InsertLink(link)
+            end
+        end
+    end)
+
     profRowPool[idx] = row
     return row
 end
@@ -1646,7 +1758,13 @@ local function RenderProfRows(entries)
     local y = -2
     for idx, spec in ipairs(entries) do
         local row = AcquireProfRow(idx)
-        NS.ApplyFlatBackdrop(row, spec.bg or NS.THEME.bgCard, spec.br or NS.THEME.borderCard)
+        row.baseBg = spec.bg or NS.THEME.bgCard
+        row.baseBr = spec.br or NS.THEME.borderCard
+        row.itemId = spec.itemId
+        row.tooltipTitle = spec.tooltipTitle
+        row.tooltipBody = spec.tooltipBody
+        row.tooltipExtra = spec.tooltipExtra
+        NS.ApplyFlatBackdrop(row, row.baseBg, row.baseBr)
         row:SetAlpha(spec.alpha or 1.0)
         if spec.accent then
             NS.SetSolidColor(row.accentBar, spec.accent[1], spec.accent[2], spec.accent[3], 1)
@@ -1654,6 +1772,34 @@ local function RenderProfRows(entries)
         else
             row.accentBar:Hide()
         end
+
+        local iconPath = spec.icon
+        if spec.itemId and NS.GetItemIconCompat then
+            local ok, realIcon = pcall(NS.GetItemIconCompat, spec.itemId)
+            if ok and realIcon then
+                iconPath = realIcon
+            end
+        end
+
+        local textLeft = 13
+        local titleW = 505
+        local bodyW = 664
+        if iconPath then
+            SetCroppedIcon(row.iconTex, iconPath)
+            NS.ApplyFlatBackdrop(row.iconBox, NS.THEME.bgInset, spec.itemId and NS.THEME.borderGold or NS.THEME.borderCard)
+            row.iconBox:Show()
+            textLeft = 48
+            titleW = 470
+            bodyW = 628
+        else
+            row.iconBox:Hide()
+        end
+
+        row.titleText:ClearAllPoints()
+        row.titleText:SetPoint("TOPLEFT", row, "TOPLEFT", textLeft, -8)
+        row.titleText:SetWidth(titleW)
+        row.bodyText:SetWidth(bodyW)
+        row.subText:SetWidth(bodyW)
 
         row.titleText:SetText(spec.title or "")
         row.badgeText:SetText(spec.badge or "")
@@ -1667,6 +1813,7 @@ local function RenderProfRows(entries)
         if spec.sub and spec.sub ~= "" then
             h = h + 4 + (row.subText:GetStringHeight() or 11)
         end
+        if iconPath and h < 44 then h = 44 end
         if h < 34 then h = 34 end
 
         row:SetHeight(h)
@@ -1855,6 +2002,14 @@ local function RenderProfessionsTab()
     local p = NS.GetDisplayPlayer()
 
     if uiState.profSubTab == "leveling" then
+        table.insert(entries, {
+            bg = NS.THEME.bgInset,
+            br = NS.THEME.borderGoldSoft,
+            accent = { 0.83, 0.69, 0.22 },
+            title = "|cffe5c158TIP: NAJED MYSI NA RECEPT PRO PRAVY WOW ITEM & TOOLTIP|r",
+            badge = "|cff8c8270Shift-klik = chat|r",
+            body = "|cffb5aa97Zlate oznaceny blok je tvuj aktualni rozsah skillu. Zelene [OK] uz mas splneno.|r",
+        })
         for _, step in ipairs(pData.leveling or {}) do
             local isDone = (mySkill ~= nil) and (mySkill >= step.maxSkill)
             local isNow = (mySkill ~= nil) and (mySkill >= step.minSkill and mySkill < step.maxSkill)
@@ -1884,6 +2039,11 @@ local function RenderProfessionsTab()
                 br = br,
                 accent = accent,
                 alpha = alpha,
+                itemId = step.itemId,
+                icon = pData.icon,
+                tooltipTitle = step.recipe,
+                tooltipBody = step.note,
+                tooltipExtra = "Skill " .. tostring(step.minSkill) .. "-" .. tostring(step.maxSkill) .. " | Suroviny: " .. tostring(step.mats) .. (step.itemId and "\nShift-klik: vlozit item do chatu" or ""),
                 title = "|cffe5c158[" .. step.minSkill .. "-" .. step.maxSkill .. "]|r  |cff" .. titleCol .. step.recipe .. "|r",
                 badge = badge,
                 body = "|cffe8e2d5" .. step.note .. "|r",
@@ -1979,6 +2139,11 @@ local function RenderProfessionsTab()
                 bg = cardBg,
                 br = cardBr,
                 accent = accent,
+                itemId = pr.itemId,
+                icon = pData.icon,
+                tooltipTitle = pr.name,
+                tooltipBody = pr.why,
+                tooltipExtra = pr.itemId and "Shift-klik: vlozit item do chatu" or "Enchant / Sluzba (bez primeho itemu v AH)",
                 title = "|cffe5c158" .. pr.name .. "|r  |cff8c8270(Skill " .. tostring(pr.skill) .. ")|r",
                 badge = badge,
                 body = bodyLine,
@@ -2254,6 +2419,10 @@ local function BuildModalOverlay(parent)
     ov.title = title
 
     local closeBtn = CreateFlatButton(box, nil, 24, 24, "X", function()
+        if uiState.modalMode == "guide" then
+            local s = NS.EnsureDB()
+            s.seenGuide = true
+        end
         uiState.modalMode = nil
         ov:Hide()
     end, "danger")
@@ -2319,6 +2488,16 @@ local function BuildModalOverlay(parent)
     end, "gold")
     b6:SetPoint("TOPRIGHT", b4, "BOTTOMRIGHT", 0, -8)
 
+    local guideOkBtn = CreateFlatButton(box, nil, 210, 28, "Rozumim, zacit hrat!", function()
+        local s = NS.EnsureDB()
+        s.seenGuide = true
+        uiState.modalMode = nil
+        ov:Hide()
+    end, "gold")
+    guideOkBtn:SetPoint("BOTTOM", box, "BOTTOM", 0, 16)
+    guideOkBtn:Hide()
+    ov.guideOkBtn = guideOkBtn
+
     return ov
 end
 
@@ -2328,7 +2507,30 @@ function NS.OpenModal(mode)
     local ov = mainFrame.modalOverlay
     local s = NS.EnsureDB()
 
-    if mode == "settings" then
+    if mode == "guide" then
+        ov.box:SetWidth(536)
+        ov.box:SetHeight(412)
+        ov.body:SetWidth(498)
+        ov.title:SetText("|cffe5c158PRUVODCE PRO NOVACKY - JAK POUZIVAT VOXCODEX|r")
+        ov.body:SetText(
+            "|cffe8e2d5VoxCodex automaticky cte tvoji aktualni postavu (classu, level, frakci, profese i gear) a vzdy ti ukaze, co delat dal:|r\n\n"
+                .. "|cffe5c1581. CO TED? (Uvodni obrazovka)|r\n"
+                .. "|cffb5aa97Ukazuje idealni zonu pro tvuj level, vhodne dungeony a prvni kus gearu pro TVOU classu. Kliknutim na zlate tlacitko otevre primo danou oblast na mape!|r\n\n"
+                .. "|cffe5c1582. HERNI MAPA (Klavesa M)|r\n"
+                .. "|cffb5aa97Stiskni M a prejizdej mysi po zonach: |cff34d399Zelena|r = idealni ted, |cfffbbf24Zluta|r = dalsi cil, |cff8c8270Seda|r = moc nizky, |cffef4444Cervena|r = moc vysoky. Napravo od mapy mas filtry.|r\n\n"
+                .. "|cffe5c1583. TALENTY & CLASSY|r\n"
+                .. "|cffb5aa97V zalozce Talenty vidis postupku presne pro tvou classu (Lvl 10-60). Zlaty radek >> DALSI KROK << rika, kam prave ted dat dalsi talent bod.|r\n\n"
+                .. "|cffe5c1584. PROFESE & AUKCE (AH)|r\n"
+                .. "|cffb5aa97Najed mysi na recept pro pravy WoW item a tooltip (Shift-klik jej vlozi do chatu). U aukcionare klikni na 'Skenovat moje profese' pro zivy vypocet zisku!|r\n\n"
+                .. "|cffe5c1585. MINI-HUD & PRIKAZY|r\n"
+                .. "|cffb5aa97Maly HUD muzes odemknout (ikona zamku) a pretahnout. V chatu funguje |cffffffff/vcx|r (hlavni okno), |cffffffff/vcx hud|r (prepne HUD) a |cffffffff/vcx map|r (mapa).|r"
+        )
+        ov.btnGroup:Hide()
+        if ov.guideOkBtn then ov.guideOkBtn:Show() end
+    elseif mode == "settings" then
+        ov.box:SetWidth(456)
+        ov.box:SetHeight(324)
+        ov.body:SetWidth(420)
         ov.title:SetText("|cffe5c158NASTAVENI VOXCODEX|r")
         ov.body:SetText(
             "|cffe8e2d5Data postavy se ctou zive primo z WoW API a ukladaji do VoxCodexDB.\n\n"
@@ -2342,18 +2544,23 @@ function NS.OpenModal(mode)
         if ov.wmToggleBtn then
             ov.wmToggleBtn.labelText:SetText(s.worldMapPins and "|cff34d399Mapa (M) Overlay: ZAP|r" or "|cffef4444Mapa (M) Overlay: VYP|r")
         end
+        if ov.guideOkBtn then ov.guideOkBtn:Hide() end
         ov.btnGroup:Show()
     else
+        ov.box:SetWidth(456)
+        ov.box:SetHeight(324)
+        ov.body:SetWidth(420)
         ov.title:SetText("|cffe5c158O APLIKACI VOXCODEX|r")
         ov.body:SetText(
             "|cffe5c158VoxCodex v" .. NS.VERSION .. "|r  (StudioVoxario)\n"
                 .. "Komunitni pruvodce pro World of Warcraft: Forever (klient 1.60.2, max level 60).\n\n"
                 .. "|cffe8e2d5* 100% nativni WoW Lua (nulove externi knihovny, 0% CPU v necinnosti)\n"
-                .. "* Integrace levelu zon primo do herni mapy (M / WorldMapFrame)\n"
-                .. "* Master-Detail Wiki, interaktivni Classy & Specy a Talent Roadmap\n"
-                .. "* Smart Advisor u vendora, v tooltipu itemu a pri level-upu\n\n"
+                .. "* Kompletni buildy, talenty, gear a tahaky pro VSECH 9 class\n"
+                .. "* Integrace levelu zon primo do herni mapy (M) s primym priblizenim\n"
+                .. "* Realne WoW itemy a zivy AH skener v Profesich & Craftingu\n\n"
                 .. "|cff8c8270Neoficialni fanouskovsky komunitni nastroj bez vazby na puvodni vydavatele.|r"
         )
+        if ov.guideOkBtn then ov.guideOkBtn:Hide() end
         ov.btnGroup:Hide()
     end
     ov:Show()
@@ -2425,11 +2632,13 @@ function NS.InitMainWindow()
     -- Prostredni box s aktivni postavou
     local charPill = CreateFrame("Frame", nil, header, NS.BACKDROP_TEMPLATE)
     charPill:SetHeight(30)
-    charPill:SetWidth(346)
-    charPill:SetPoint("CENTER", header, "CENTER", 30, 0)
+    charPill:SetWidth(290)
+    charPill:SetPoint("CENTER", header, "CENTER", -10, 0)
     NS.ApplyFlatBackdrop(charPill, NS.THEME.bgInset, NS.THEME.borderCard)
     local charPillText = charPill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     charPillText:SetPoint("CENTER", charPill, "CENTER", 0, 0)
+    charPillText:SetWidth(278)
+    charPillText:SetJustifyH("CENTER")
     f.charPillText = charPillText
 
     -- Tlacitka vpravo
@@ -2439,8 +2648,11 @@ function NS.InitMainWindow()
     local aboutBtn = CreateFlatButton(header, nil, 26, 26, "?", function() NS.OpenModal("about") end)
     aboutBtn:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
 
-    local setBtn = CreateFlatButton(header, nil, 86, 26, "Nastaveni", function() NS.OpenModal("settings") end)
+    local setBtn = CreateFlatButton(header, nil, 80, 26, "Nastaveni", function() NS.OpenModal("settings") end)
     setBtn:SetPoint("RIGHT", aboutBtn, "LEFT", -6, 0)
+
+    local guideBtn = CreateFlatButton(header, nil, 82, 26, "Jak zacit?", function() NS.OpenModal("guide") end, "gold")
+    guideBtn:SetPoint("RIGHT", setBtn, "LEFT", -6, 0)
 
     -- ---------------------------------------------------------------------
     -- 2. LEVY SIDEBAR (sirka 210px)
@@ -2800,6 +3012,10 @@ function NS.ToggleMainWindow()
         NS.RefreshPlayerData(false, false)
         NS.RefreshMainWindow()
         mainFrame:Show()
+        local s = NS.EnsureDB()
+        if not s.seenGuide then
+            NS.OpenModal("guide")
+        end
     end
 end
 

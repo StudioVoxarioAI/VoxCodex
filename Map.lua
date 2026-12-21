@@ -678,7 +678,103 @@ function NS.OpenWorldMapContinent(continentKey)
     NS.UpdateWorldMapPins()
 end
 
+-- Mapovani Classic zoneId -> presne uiMapID zony (pro prime otevreni konkretni oblasti, ne jen kontinentu!)
+local ZONE_UIMAP_IDS = {
+    ["alliance-start"]          = 1429, -- Elwynn Forest
+    ["horde-start"]             = 1411, -- Durotar
+    ["westfall-loch-darkshore"] = 1436, -- Westfall
+    ["barrens-silverpine"]      = 1413, -- The Barrens
+    ["redridge-duskwood"]       = 1431, -- Duskwood
+    ["stonetalon-ashenvale"]    = 1440, -- Ashenvale
+    ["wetlands-forever"]        = 1437, -- Wetlands
+    ["hillsbrad-foothills"]     = 1424, -- Hillsbrad Foothills
+    ["thousand-needles-arathi"] = 1441, -- Thousand Needles
+    ["desolace-forever"]        = 1443, -- Desolace
+    ["stranglethorn-vale"]      = 1434, -- Stranglethorn Vale
+    ["tanaris-ungoro"]          = 1446, -- Tanaris
+    ["searing-blackrock"]       = 1427, -- Searing Gorge
+    ["plaguelands"]             = 1423, -- Eastern Plaguelands
+    ["diremaul-winterspring"]   = 1452, -- Winterspring
+}
+
+-- Dynamicky najde presne uiMapID i pro custom WoW Forever zony (Riverglades, Shen'dralas, Mount Hyjal, Zephras Isle...)
+local function ResolveExactZoneMapID(zoneObj)
+    if not zoneObj then return nil end
+
+    -- 1) Zkus dynamicke vyhledani v C_Map podle nazvu a aliasu (funguje i pro vsechny custom Forever zony!)
+    if C_Map and C_Map.GetMapChildrenInfo then
+        local needles = {}
+        local baseClean = string.lower(string.gsub(zoneObj.name or "", "%s*%([^%)]*%)", ""))
+        baseClean = string.gsub(baseClean, "^%s*(.-)%s*$", "%1")
+        if baseClean ~= "" then table.insert(needles, baseClean) end
+        if type(zoneObj.aliases) == "table" then
+            for _, al in ipairs(zoneObj.aliases) do
+                table.insert(needles, string.lower(al))
+            end
+        end
+
+        local roots = { 1414, 1415, 947 }
+        for _, rootId in ipairs(roots) do
+            local ok, children = pcall(C_Map.GetMapChildrenInfo, rootId)
+            if ok and type(children) == "table" then
+                -- Nejdriv presna shoda
+                for _, ch in ipairs(children) do
+                    if ch and ch.mapID and ch.name then
+                        local chLow = string.lower(ch.name)
+                        for _, n in ipairs(needles) do
+                            if chLow == n then
+                                return ch.mapID
+                            end
+                        end
+                    end
+                end
+                -- Pak castecna shoda
+                for _, ch in ipairs(children) do
+                    if ch and ch.mapID and ch.name then
+                        local chLow = string.lower(ch.name)
+                        for _, n in ipairs(needles) do
+                            if string.len(n) >= 5 and (string.find(chLow, n, 1, true) or string.find(n, chLow, 1, true)) then
+                                return ch.mapID
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- 2) Fallback na znamou Classic tabulku uiMapID
+    if ZONE_UIMAP_IDS[zoneObj.id] then
+        return ZONE_UIMAP_IDS[zoneObj.id]
+    end
+    return nil
+end
+
 function NS.OpenWorldMapForZone(zoneId)
+    local s = NS.EnsureDB()
+    s.worldMapPins = true
+
+    if WorldMapFrame and not WorldMapFrame:IsShown() then
+        if ToggleWorldMap then
+            pcall(ToggleWorldMap)
+        elseif ShowUIPanel then
+            pcall(ShowUIPanel, WorldMapFrame)
+        end
+    end
+
+    local zoneObj = NS.FindZoneById and NS.FindZoneById(zoneId) or nil
+    local exactMapID = ResolveExactZoneMapID(zoneObj)
+
+    -- 1) Prime otevreni konkretni zony na modernim WorldMapFrame (1.13+ / 1.60.x)
+    if exactMapID and WorldMapFrame and WorldMapFrame.SetMapID then
+        local ok = pcall(WorldMapFrame.SetMapID, WorldMapFrame, exactMapID)
+        if ok then
+            NS.UpdateWorldMapPins()
+            return
+        end
+    end
+
+    -- 2) Klasicke 1.12 API fallback: SetMapZoom(continentIdx, zoneIdx)
     local continent = nil
     for _, pd in ipairs(NS.MapPins or {}) do
         if pd.zoneId == zoneId then
@@ -686,6 +782,21 @@ function NS.OpenWorldMapForZone(zoneId)
             break
         end
     end
+    if zoneObj and SetMapZoom and GetMapZones and continent then
+        local cIdx = (continent == "kalimdor") and 1 or 2
+        local zList = { GetMapZones(cIdx) }
+        local targetLow = string.lower(zoneObj.name or "")
+        for zIdx, zName in ipairs(zList) do
+            local znLow = string.lower(zName or "")
+            if znLow == targetLow or string.find(targetLow, znLow, 1, true) then
+                pcall(SetMapZoom, cIdx, zIdx)
+                NS.UpdateWorldMapPins()
+                return
+            end
+        end
+    end
+
+    -- 3) Zaloha: pokud klient nema vlastni podmapu pro danou zonu, otevri kontinent
     NS.OpenWorldMapContinent(continent)
 end
 

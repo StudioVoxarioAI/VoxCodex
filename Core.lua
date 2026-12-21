@@ -6,6 +6,7 @@ local NS = VoxCodexNS
 
 NS.ADDON_NAME = "VoxCodex"
 NS.LOGO_TEXTURE = "Interface\\AddOns\\VoxCodex\\Media\\Logo.tga"
+NS.GetItemIconCompat = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
 -- Jediny zdroj pravdy pro verzi: cte se primo z VoxCodex.toc (nikdy se nerozejde!)
 local function SyncVersionFromTOC()
     local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
@@ -304,14 +305,14 @@ function NS.RefreshPlayerData(saveToDB, verbose, overrideLevel)
     return true
 end
 
--- Vraci aktualne zobrazovanou postavu (pri zivem rezimu vzdy zajisti cerstva WoW data)
+-- Vraci aktualne zobrazovanou postavu (pri zivem rezimu VZDY nacte cerstva WoW data!)
 function NS.GetDisplayPlayer()
     if NS.preview.enabled then
         return {
             isPreview = true,
             name = "Nahled",
             realm = NS.livePlayer.realm or "Forever",
-            class = NS.preview.class or "WARRIOR",
+            class = NS.preview.class or NS.livePlayer.class or "WARRIOR",
             level = NS.ClampLevel(NS.preview.level),
             zone = NS.preview.zone or NS.livePlayer.zone or "Mount Hyjal",
             faction = NS.preview.faction or NS.livePlayer.faction or "Alliance",
@@ -320,9 +321,8 @@ function NS.GetDisplayPlayer()
         }
     end
 
-    if not NS.livePlayer.loaded then
-        NS.RefreshPlayerData(false, false)
-    end
+    -- Vzdy osvez ziva data postavy (classa + level + zona), aby nikdy nezustal stary fallback
+    NS.RefreshPlayerData(false, false)
 
     return {
         isPreview = false,
@@ -738,6 +738,22 @@ function NS.GetProgressionAdvice(useLiveOnly)
                             or ("Slot " .. g.slotCs .. " zatim neni splneny - doporuceny prvni cil pro rychly narust sily."),
                     }
                 end
+            end
+        end
+    end
+
+    -- Pro hrace pod levelem 50 ukaz misto lvl 60 raidu cilovy LEVELING UPGRADE pro JEHO classu a level!
+    if lvl < 50 and build and type(build.levelingUpgrades) == "table" then
+        for _, lu in ipairs(build.levelingUpgrades) do
+            if lvl >= lu.minLvl and lvl <= lu.maxLvl then
+                topUpgrade = {
+                    slotGuide = { slot = 16, slotCs = lu.slotCs or "Zbran" },
+                    tier = "leveling",
+                    item = { id = lu.id, name = lu.name, src = lu.src },
+                    equipped = nil,
+                    reason = lu.reason,
+                }
+                break
             end
         end
     end
