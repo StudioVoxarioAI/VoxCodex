@@ -19,6 +19,8 @@ jobs:
 
       - name: Package addon (GitHub Release & optional CurseForge upload)
         uses: BigWigsMods/packager@v2
+        with:
+          args: -n "VoxCodex-{project-version}:VoxCodex - WoW Forever Guide ({project-version})"
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
           GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
