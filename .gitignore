@@ -1,0 +1,11 @@
+# Build & release artifacts
+*.zip
+.release/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.bak
+*.tmp
+.vscode/

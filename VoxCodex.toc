@@ -1,0 +1,20 @@
+## Interface: 16001, 16002
+## Title: |cfff2d98cVoxCodex|r
+## Notes: Pruvodce pro WoW Forever (1-60): WorldMap overlay (M), Zivy AH skener & Profese, Master-Detail Wiki, Classy & Specy, Talent Roadmap, Smart Advisor a Mini-HUD (/vcx).
+## Author: StudioVoxario
+## Version: 5.3
+## X-Curse-Project-ID: 1890131
+## IconTexture: Interface\AddOns\VoxCodex\Media\Logo
+## SavedVariables: VoxCodexDB
+
+Data.lua
+Data\WikiDB.lua
+Data\AdvisorRules.lua
+Data\ProfessionsDB.lua
+Core.lua
+HUD.lua
+Map.lua
+AuctionScanner.lua
+Professions.lua
+Advisor.lua
+MainWindow.lua
