@@ -1,5 +1,11 @@
 # Changelog
 
+## v5.5
+- **Real Prices Only (`PriceService.lua`)**: Completely removed all hardcoded AH/gold price estimates across the entire addon. Introduced modular `PriceService.lua` using strict real-data priority: **1) Auctionator / aux / TSM** API -> **2) Passive & scanned AH cache** (`AUCTION_ITEM_LIST_UPDATE` + `C_AuctionHouse` saved with timestamps in `VoxCodexDB`) -> **3) Real Vendor sell price** (`GetItemInfo` -> `sellPrice`) with clean `AH: nenaskenovano` status and tooltip hint. Formatted in colored game currency (`50g 20s 10c`).
+- **Accurate Zones Database & Verification System (`Data/ZonesDB.lua`)**: Extracted all zones into a dedicated `Data/ZonesDB.lua` with a quick-edit template for community feedback and a `verified = true/false` accuracy flag.
+- **Desolace Fix (`verified = true`)**: Corrected Desolace for WoW Forever 1.60.2 (34–42; short stop with ~5 main quests, Centaurs are 40+) across Codex, World Map (`M`), Milestones, Wiki, and Smart Advisor.
+- **Honest Labeling for Unverified Zones**: Unverified zones (`verified = false`) no longer make fabricated quest/mob claims and are subtly tagged as `(Orientacni)` on the World Map (`M`), Dashboard, and Wiki.
+
 ## v5.4
 - **All 9 Classes Fully Supported (`Data/ClassBuilds.lua`)**: Added complete Classic / WoW Forever class profiles for **Warrior, Paladin, Hunter, Rogue, Priest, Shaman, Mage, Warlock, and Druid** — including class-specific level-by-level Talent Roadmaps (10–60), Leveling Gear Upgrades (1–54), Level 60 Pre-Raid & Raid BiS checklists, and Cheat Sheets.
 - **Live Character Sync & Level-Aware Advisor**: Fixed stale class/level display on the `What Now?` dashboard; players below level 50 now see their live leveling progress (`Lvl X / 60`) and class-appropriate leveling gear upgrades instead of level 60 Warrior BiS.

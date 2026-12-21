@@ -87,7 +87,7 @@ NS.AdvisorRules.VendorWeaponAdvice = {
         classes = { "WARRIOR", "PALADIN", "SHAMAN", "ROGUE" },
         faction = "Both",
         minVendorCopper = 6000,
-        msg = "Setri na 60% mounta (lvl 40, ~90-100g)! Lepsi zbrane nez u vendora padaji ve Scarlet Monastery ([Ravager] / [Sword of Omen]) nebo levne na AH.",
+        msg = "Setri zlato na 60% mounta (lvl 40)! Lepsi zbrane nez u vendora padaji ve Scarlet Monastery ([Ravager] / [Sword of Omen]) nebo levne na AH.",
         wikiId = "wiki-gear-ravager",
     },
     {
@@ -126,8 +126,8 @@ NS.AdvisorRules.LevelUpTips = {
         wikiId = "wiki-forever-excavation",
     },
     [30] = {
-        title = "Lvl 30: Whirlwind Axe & Rozsirene Desolace!",
-        text = "Warriori: spln class quest Cyclonian na Whirlwind Axe! Vsem se otevira rozsirene Desolace (30-40) a brzy Scarlet Monastery.",
+        title = "Lvl 30: Whirlwind Axe, STV & Scarlet Monastery!",
+        text = "Warriori: spln class quest Cyclonian na Whirlwind Axe! Vsem se otevira Stranglethorn Vale, Arathi a brzy Scarlet Monastery (Desolace je jen kratka zastavka s Centaury 40+).",
         openTab = "wiki",
         wikiId = "wiki-gear-whirlwind-axe",
     },

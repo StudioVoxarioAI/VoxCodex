@@ -35,63 +35,7 @@ local CAPITAL_CITIES = {
     ["darnassus"]         = { name = "Darnassus",      faction = "Aliance" },
 }
 
-local ZONE_HOVER_DB = {
-    -- WoW Forever specialni & rozsirene zony
-    ["zephras isle"]         = { minLvl = 1,  maxLvl = 12, factionGroup = "Both",     isForever = true,  dungeons = nil },
-    ["wetlands"]             = { minLvl = 20, maxLvl = 30, factionGroup = "Alliance", isForever = true,  dungeons = "Excavation Site (24-29)" },
-    ["desolace"]             = { minLvl = 30, maxLvl = 40, factionGroup = "Both",     isForever = true,  dungeons = "Maraudon (46-52)" },
-    ["riverglades"]          = { minLvl = 36, maxLvl = 44, factionGroup = "Both",     isForever = true,  dungeons = "Krol'dok Stronghold (40-45)" },
-    ["the riverglades"]      = { minLvl = 36, maxLvl = 44, factionGroup = "Both",     isForever = true,  dungeons = "Krol'dok Stronghold (40-45)" },
-    ["shen'dralas"]          = { minLvl = 40, maxLvl = 45, factionGroup = "Both",     isForever = true,  dungeons = "Elity 40-45 (questy od 35)" },
-    ["shendralas"]           = { minLvl = 40, maxLvl = 45, factionGroup = "Both",     isForever = true,  dungeons = "Elity 40-45 (questy od 35)" },
-    ["barrow deeps"]         = { minLvl = 45, maxLvl = 56, factionGroup = "Both",     isForever = true,  dungeons = "Barrow Deeps (48-56)" },
-    ["mount hyjal"]          = { minLvl = 54, maxLvl = 60, factionGroup = "Both",     isForever = true,  dungeons = "Hyjal Raidy (60)" },
-    ["hyjal"]                = { minLvl = 54, maxLvl = 60, factionGroup = "Both",     isForever = true,  dungeons = "Hyjal Raidy (60)" },
-
-    -- Eastern Kingdoms (Classic)
-    ["elwynn forest"]        = { minLvl = 1,  maxLvl = 10, factionGroup = "Alliance", dungeons = "The Stockade (22-28)" },
-    ["dun morogh"]           = { minLvl = 1,  maxLvl = 10, factionGroup = "Alliance", dungeons = "Gnomeregan (26-34)" },
-    ["tirisfal glades"]      = { minLvl = 1,  maxLvl = 10, factionGroup = "Horde",    dungeons = "Scarlet Monastery (30-42)" },
-    ["westfall"]             = { minLvl = 10, maxLvl = 20, factionGroup = "Alliance", dungeons = "The Deadmines (17-23)" },
-    ["loch modan"]           = { minLvl = 10, maxLvl = 20, factionGroup = "Alliance", dungeons = nil },
-    ["silverpine forest"]    = { minLvl = 10, maxLvl = 20, factionGroup = "Horde",    dungeons = "Shadowfang Keep (22-28)" },
-    ["redridge mountains"]   = { minLvl = 15, maxLvl = 25, factionGroup = "Alliance", dungeons = nil },
-    ["duskwood"]             = { minLvl = 18, maxLvl = 30, factionGroup = "Alliance", dungeons = nil },
-    ["hillsbrad foothills"]  = { minLvl = 20, maxLvl = 30, factionGroup = "Horde",    dungeons = nil },
-    ["alterac mountains"]    = { minLvl = 30, maxLvl = 40, factionGroup = "Both",     dungeons = nil },
-    ["arathi highlands"]     = { minLvl = 30, maxLvl = 40, factionGroup = "Both",     dungeons = nil },
-    ["stranglethorn vale"]   = { minLvl = 30, maxLvl = 45, factionGroup = "Both",     dungeons = "Zul'Gurub (Raid 60)" },
-    ["badlands"]             = { minLvl = 35, maxLvl = 45, factionGroup = "Both",     dungeons = "Uldaman (40-46)" },
-    ["swamp of sorrows"]     = { minLvl = 35, maxLvl = 45, factionGroup = "Both",     dungeons = "Sunken Temple (50-56)" },
-    ["the hinterlands"]      = { minLvl = 40, maxLvl = 50, factionGroup = "Both",     dungeons = nil },
-    ["hinterlands"]          = { minLvl = 40, maxLvl = 50, factionGroup = "Both",     dungeons = nil },
-    ["searing gorge"]        = { minLvl = 43, maxLvl = 50, factionGroup = "Both",     dungeons = "BRD (52-60) | LBRS/UBRS (55-60)" },
-    ["blasted lands"]        = { minLvl = 45, maxLvl = 55, factionGroup = "Both",     dungeons = nil },
-    ["burning steppes"]      = { minLvl = 50, maxLvl = 58, factionGroup = "Both",     dungeons = "BRD / UBRS / MC / BWL" },
-    ["western plaguelands"]  = { minLvl = 51, maxLvl = 58, factionGroup = "Both",     dungeons = "Scholomance (58-60)" },
-    ["eastern plaguelands"]  = { minLvl = 53, maxLvl = 60, factionGroup = "Both",     dungeons = "Stratholme (58-60) | Naxxramas" },
-    ["deadwind pass"]        = { minLvl = 55, maxLvl = 60, factionGroup = "Both",     dungeons = nil },
-
-    -- Kalimdor (Classic)
-    ["durotar"]              = { minLvl = 1,  maxLvl = 10, factionGroup = "Horde",    dungeons = "Ragefire Chasm (13-18)" },
-    ["mulgore"]              = { minLvl = 1,  maxLvl = 10, factionGroup = "Horde",    dungeons = nil },
-    ["teldrassil"]           = { minLvl = 1,  maxLvl = 10, factionGroup = "Alliance", dungeons = nil },
-    ["darkshore"]            = { minLvl = 10, maxLvl = 20, factionGroup = "Alliance", dungeons = "Blackfathom Deeps (20-26)" },
-    ["the barrens"]          = { minLvl = 10, maxLvl = 25, factionGroup = "Horde",    dungeons = "Wailing Caverns (17-24) | RFK (28-34) | RFD (36-42)" },
-    ["barrens"]              = { minLvl = 10, maxLvl = 25, factionGroup = "Horde",    dungeons = "Wailing Caverns (17-24) | RFK (28-34) | RFD (36-42)" },
-    ["stonetalon mountains"] = { minLvl = 15, maxLvl = 27, factionGroup = "Both",     dungeons = nil },
-    ["ashenvale"]            = { minLvl = 18, maxLvl = 30, factionGroup = "Both",     dungeons = "Blackfathom Deeps (20-26)" },
-    ["thousand needles"]     = { minLvl = 25, maxLvl = 35, factionGroup = "Both",     dungeons = nil },
-    ["dustwallow marsh"]     = { minLvl = 35, maxLvl = 45, factionGroup = "Both",     dungeons = "Onyxia's Lair (Raid 60)" },
-    ["feralas"]              = { minLvl = 40, maxLvl = 50, factionGroup = "Both",     dungeons = "Dire Maul (56-60)" },
-    ["tanaris"]              = { minLvl = 40, maxLvl = 50, factionGroup = "Both",     dungeons = "Zul'Farrak (44-50)" },
-    ["azshara"]              = { minLvl = 45, maxLvl = 55, factionGroup = "Both",     dungeons = nil },
-    ["felwood"]              = { minLvl = 48, maxLvl = 55, factionGroup = "Both",     dungeons = nil },
-    ["un'goro crater"]       = { minLvl = 48, maxLvl = 55, factionGroup = "Both",     dungeons = nil },
-    ["moonglade"]            = { minLvl = 1,  maxLvl = 60, factionGroup = "Both",     dungeons = nil },
-    ["winterspring"]         = { minLvl = 53, maxLvl = 60, factionGroup = "Both",     dungeons = nil },
-    ["silithus"]             = { minLvl = 55, maxLvl = 60, factionGroup = "Both",     dungeons = "AQ20 / AQ40 (Raid 60)" },
-}
+-- Zony a jejich levely + priznak verified = true/false se ctou z Data\ZonesDB.lua (NS.Data.ZoneHoverDB)
 
 -- =========================================================================
 -- KLASIFIKACE ZONY DLE LEVELU A FRAKCE HRACE
@@ -138,7 +82,8 @@ local function LookupZoneOrCity(zoneName)
         return nil, city
     end
 
-    local z = ZONE_HOVER_DB[key]
+    local hoverDB = NS.Data and NS.Data.ZoneHoverDB or {}
+    local z = hoverDB[key]
     if z then
         return {
             name = clean,
@@ -146,6 +91,8 @@ local function LookupZoneOrCity(zoneName)
             maxLvl = z.maxLvl,
             factionGroup = z.factionGroup or "Both",
             isForever = z.isForever == true,
+            verified = z.verified == true,
+            note = z.note,
             dungeons = z.dungeons,
         }, nil
     end
@@ -165,6 +112,8 @@ local function LookupZoneOrCity(zoneName)
             maxLvl = found.maxLvl,
             factionGroup = found.factionGroup or "Both",
             isForever = found.isForever == true,
+            verified = found.verified == true,
+            note = nil,
             dungeons = dStr,
         }, nil
     end
@@ -270,7 +219,11 @@ local function BuildUnderLabelText(rawZoneName)
     local lines = {}
     if s.wmShowZoneLevels then
         local foreverTag = zoneInfo.isForever and "  |cffe5c158[WoW Forever]|r" or ""
-        table.insert(lines, "|cff" .. hexCol .. "(" .. zoneInfo.minLvl .. "-" .. zoneInfo.maxLvl .. ")|r" .. foreverTag)
+        local verTag = (zoneInfo.verified == false) and "  |cff9c9280(Orientacni)|r" or ""
+        table.insert(lines, "|cff" .. hexCol .. "(" .. zoneInfo.minLvl .. "-" .. zoneInfo.maxLvl .. ")|r" .. foreverTag .. verTag)
+    end
+    if zoneInfo.note and zoneInfo.note ~= "" then
+        table.insert(lines, "|cffe8e2d5" .. zoneInfo.note .. "|r")
     end
     if s.wmShowDungeons and zoneInfo.dungeons and zoneInfo.dungeons ~= "" then
         table.insert(lines, "|cffe5c158" .. zoneInfo.dungeons .. "|r")

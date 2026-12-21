@@ -291,6 +291,10 @@ local function GetCurrentSkillRecommendations(profData, curSkill)
             profitNote = "Zive z AH -> Zisk: " .. NS.FormatMoney(bestEv.profit, true) .. " (prodej " .. NS.FormatMoney(bestEv.netSell) .. ", mat " .. NS.FormatMoney(bestEv.matCost) .. ")"
         elseif bestEv and bestEv.isService and bestEv.matCost > 0 then
             profitNote = "Naklady surovin (AH): " .. NS.FormatMoney(bestEv.matCost) .. " | " .. bestPr.why
+        elseif bestEv and bestEv.vendorSellPrice and bestEv.vendorSellPrice > 0 then
+            profitNote = "AH: nenaskenovano | Vendor: " .. NS.FormatMoney(bestEv.vendorSellPrice) .. " | " .. bestPr.why
+        else
+            profitNote = "AH: nenaskenovano (otevri AH / Auctionator) | " .. bestPr.why
         end
 
         table.insert(recs, {

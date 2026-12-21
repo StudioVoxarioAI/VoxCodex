@@ -860,6 +860,7 @@ eventFrame:SetScript("OnEvent", function(self, evt, argA)
         if a1 == NS.ADDON_NAME then
             NS.EnsureDB()
             NS.RefreshPlayerData(false, false)
+            SafeCallInit("PriceService", NS.InitPriceService)
             SafeCallInit("HUD", NS.InitHUD)
             SafeCallInit("MainWindow", NS.InitMainWindow)
             SafeCallInit("MinimapButton", NS.InitMinimapButton)
@@ -888,6 +889,7 @@ eventFrame:SetScript("OnEvent", function(self, evt, argA)
         lastQuestUpdate = now
     end
 
+    SafeCallInit("PriceService", NS.InitPriceService)
     SafeCallInit("HUD", NS.InitHUD)
     SafeCallInit("MainWindow", NS.InitMainWindow)
     SafeCallInit("MinimapButton", NS.InitMinimapButton)

@@ -1,13 +1,14 @@
 -- VoxCodex - AuctionScanner.lua (StudioVoxario)
--- Zivy skener Aukcni sine (AH) pro realny vypocet zisku profesii (Prodej - Naklady = Zisk)
+-- Zivy skener Aukcni sine (AH) napojeny na PriceService.lua (ZADNE vymyslene ceny!)
 -- Podporuje:
---   1) Moderni C_AuctionHouse API (AuctionHouseFrame - WoW Forever 1.60.x / 10.x-12.x engine)
---   2) Klasicke QueryAuctionItems API (AuctionFrame - Classic Era / 1.13-1.15)
+--   1) Moderni C_AuctionHouse API (AuctionHouseFrame - WoW Forever 1.60.2)
+--   2) Klasicke QueryAuctionItems API (AuctionFrame)
 --   3) Pasivni zachytavani cen pri beznem prohlizeni AH
---   4) Automaticky fallback na Auctionator / TSM, pokud je ma hrac nainstalovane
+--   4) Realne ceny pres PriceService (Auctionator -> aux -> TSM -> AH cache -> Vendor fallback)
 -- 100% bezpecne v pcall, 0 externich zavislosti, ciste ASCII
 
 local NS = VoxCodexNS
+local PS = NS.PriceService
 
 local ahEventsRegistered = false
 local ahBar = nil
@@ -26,151 +27,14 @@ local scanState = {
 
 local scanDriver = CreateFrame("Frame", "VoxCodexAHScanDriver")
 
--- =========================================================================
--- 1. FORMATOVANI MENY & STARI DAT (pure ASCII)
--- =========================================================================
-function NS.FormatMoney(copper, showSign)
-    if type(copper) ~= "number" then
-        return "|cff8c8270?g|r"
-    end
-    local neg = copper < 0
-    local absC = math.floor(math.abs(copper) + 0.5)
-    local g = math.floor(absC / 10000)
-    local s = math.floor((absC % 10000) / 100)
-    local c = absC % 100
-
-    local signStr = ""
-    if neg then
-        signStr = "|cffef4444-"
-    elseif showSign and absC > 0 then
-        signStr = "|cff34d399+"
-    end
-
-    local out = ""
-    if g > 0 then
-        out = out .. "|cffffd700" .. tostring(g) .. "g|r "
-    end
-    if s > 0 or g > 0 then
-        out = out .. "|cffd1d5db" .. tostring(s) .. "s|r "
-    end
-    if g == 0 then
-        out = out .. "|cffcd7f32" .. tostring(c) .. "c|r"
-    end
-    out = string.gsub(out, "%s+$", "")
-    if signStr ~= "" then
-        return signStr .. out .. "|r"
-    end
-    return out
-end
-
-function NS.FormatPriceAge(timestamp)
-    if type(timestamp) ~= "number" or timestamp <= 0 or not time then
-        return "bez skenu"
-    end
-    local diff = time() - timestamp
-    if diff < 0 then diff = 0 end
-    if diff < 60 then
-        return "prave ted"
-    elseif diff < 3600 then
-        return "pred " .. tostring(math.floor(diff / 60)) .. " min"
-    elseif diff < 86400 then
-        return "pred " .. tostring(math.floor(diff / 3600)) .. " hod"
-    else
-        return "pred " .. tostring(math.floor(diff / 86400)) .. " dny"
-    end
-end
-
--- =========================================================================
--- 2. ULOZISTE ZIVYCH AH CEN (VoxCodexDB.ahPrices[realmKey][itemId])
--- =========================================================================
-local function GetRealmAHTable()
-    NS.EnsureDB()
-    if type(VoxCodexDB.ahPrices) ~= "table" then
-        VoxCodexDB.ahPrices = {}
-    end
-    local realm = (GetRealmName and GetRealmName()) or "Forever"
-    if type(VoxCodexDB.ahPrices[realm]) ~= "table" then
-        VoxCodexDB.ahPrices[realm] = {}
-    end
-    return VoxCodexDB.ahPrices[realm]
-end
-
 local function SaveAHPrice(itemId, unitPriceCopper, qty)
-    local id = tonumber(itemId)
-    local price = tonumber(unitPriceCopper)
-    if not id or id <= 0 then return end
-    local tbl = GetRealmAHTable()
-    local now = (time and time()) or 0
-    if price and price > 0 then
-        tbl[id] = {
-            price = math.floor(price + 0.5),
-            qty = tonumber(qty) or 1,
-            time = now,
-        }
-    else
-        -- Zaznamenej, ze item na AH momentalne neni (qty = 0), ale zachovej starou cenu pokud existuje
-        local prev = tbl[id]
-        tbl[id] = {
-            price = (prev and prev.price) or nil,
-            qty = 0,
-            time = now,
-        }
+    if NS.PriceService and NS.PriceService.SaveAHPrice then
+        NS.PriceService.SaveAHPrice(itemId, unitPriceCopper, qty)
     end
-end
-
-function NS.GetAHScanSummary()
-    local tbl = GetRealmAHTable()
-    local count = 0
-    local newest = 0
-    for _, rec in pairs(tbl) do
-        if type(rec) == "table" and rec.price and rec.price > 0 then
-            count = count + 1
-            if (rec.time or 0) > newest then
-                newest = rec.time or 0
-            end
-        end
-    end
-    return count, newest
-end
-
--- Vraci: unitPriceCopper, qty, timestamp, source ("ah" | "vendor" | "auctionator" | "tsm" | nil)
-function NS.GetLiveItemPrice(itemId)
-    local id = tonumber(itemId)
-    if not id or id <= 0 then return nil, 0, 0, nil end
-
-    -- 1) Pevna vendor cena (vialy, nite, koreni)
-    if NS.VENDOR_REAGENT_PRICES and NS.VENDOR_REAGENT_PRICES[id] then
-        return NS.VENDOR_REAGENT_PRICES[id], 999, (time and time()) or 0, "vendor"
-    end
-
-    -- 2) Vlastni zivy sken VoxCodexu z AH
-    local tbl = GetRealmAHTable()
-    local rec = tbl[id]
-    if rec and rec.price and rec.price > 0 then
-        return rec.price, rec.qty or 0, rec.time or 0, "ah"
-    end
-
-    -- 3) Automaticky fallback na Auctionator (pokud ho ma hrac nainstalovany)
-    if Auctionator and Auctionator.API and Auctionator.API.v1 and Auctionator.API.v1.GetAuctionPriceByItemID then
-        local ok, p = pcall(Auctionator.API.v1.GetAuctionPriceByItemID, "VoxCodex", id)
-        if ok and type(p) == "number" and p > 0 then
-            return p, 1, (time and time()) or 0, "auctionator"
-        end
-    end
-
-    -- 4) Automaticky fallback na TSM (pokud ho ma hrac nainstalovany)
-    if TSM_API and TSM_API.GetCustomPriceValue then
-        local ok, p = pcall(TSM_API.GetCustomPriceValue, "dbminbuyout", "i:" .. tostring(id))
-        if ok and type(p) == "number" and p > 0 then
-            return p, 1, (time and time()) or 0, "tsm"
-        end
-    end
-
-    return nil, 0, 0, nil
 end
 
 -- =========================================================================
--- 3. ZIVY VYPOCET ZISKU RECEPTU (Prodej po 5% AH poplatku - Naklady surovin)
+-- 1. ZIVY VYPOCET ZISKU RECEPTU (pouze REALNE ceny z PriceService!)
 -- =========================================================================
 function NS.EvaluateCraftProfit(entry)
     if not entry then return nil end
@@ -182,27 +46,35 @@ function NS.EvaluateCraftProfit(entry)
     local oldestTs = nil
 
     for _, r in ipairs(entry.reagents or {}) do
-        local unitP, _, ts, src = NS.GetLiveItemPrice(r.id)
+        local info = NS.PriceService and NS.PriceService.GetPriceInfo(r.id) or {}
+        local unitP = info.ahPrice
+        local ts = info.ahTime
         if unitP and unitP > 0 then
             local sub = unitP * (r.qty or 1)
             matCost = matCost + sub
             table.insert(matDetails, tostring(r.qty) .. "x " .. r.name .. " (" .. NS.FormatMoney(sub) .. ")")
-            if src ~= "vendor" and ts and ts > 0 then
+            if ts and ts > 0 then
                 if not oldestTs or ts < oldestTs then oldestTs = ts end
             end
         else
             missingMats = missingMats + 1
-            table.insert(matDetails, tostring(r.qty) .. "x " .. r.name .. " (bez ceny)")
+            table.insert(matDetails, tostring(r.qty) .. "x " .. r.name .. " (AH: nenaskenovano)")
         end
     end
 
-    local sellUnit, sellQty, sellTs, sellSrc = nil, 0, 0, nil
-    if entry.itemId then
-        sellUnit, sellQty, sellTs, sellSrc = NS.GetLiveItemPrice(entry.itemId)
-        if sellTs and sellTs > 0 and (not oldestTs or sellTs < oldestTs) then
-            oldestTs = sellTs
+    local sellInfo = nil
+    if entry.itemId and NS.PriceService then
+        sellInfo = NS.PriceService.GetPriceInfo(entry.itemId)
+        if sellInfo.ahTime and sellInfo.ahTime > 0 and (not oldestTs or sellInfo.ahTime < oldestTs) then
+            oldestTs = sellInfo.ahTime
         end
     end
+
+    local sellUnit = sellInfo and sellInfo.ahPrice or nil
+    local sellQty = sellInfo and sellInfo.ahQty or 0
+    local sellSrc = sellInfo and sellInfo.ahSource or nil
+    local sellSrcLabel = sellInfo and sellInfo.ahSourceLabel or nil
+    local vendorSellPrice = sellInfo and sellInfo.vendorSellPrice or nil
 
     local grossSell = nil
     local netSell = nil
@@ -211,10 +83,6 @@ function NS.EvaluateCraftProfit(entry)
     if sellUnit and sellUnit > 0 then
         grossSell = sellUnit * yield
         netSell = math.floor(grossSell * 0.95 + 0.5) -- 5% poplatek AH
-    elseif entry.vendorPrice and entry.vendorPrice > 0 then
-        grossSell = entry.vendorPrice * yield
-        netSell = grossSell
-        usedVendorSell = true
     end
 
     local profit = nil
@@ -228,18 +96,20 @@ function NS.EvaluateCraftProfit(entry)
         grossSell = grossSell,
         netSell = netSell,
         usedVendorSell = usedVendorSell,
+        vendorSellPrice = vendorSellPrice,
         sellQty = sellQty,
         sellSrc = sellSrc,
+        sellSrcLabel = sellSrcLabel,
         matCost = matCost,
         missingMats = missingMats,
         profit = profit,
         matSummary = NS.SafeConcat(matDetails, " + "),
-        timestamp = oldestTs or sellTs or 0,
+        timestamp = oldestTs or (sellInfo and sellInfo.ahTime) or 0,
     }
 end
 
 -- =========================================================================
--- 4. SESTAVENI FRONTY ITEMU PRO SKEN AUKCE
+-- 2. SESTAVENI FRONTY ITEMU PRO SKEN AUKCE
 -- =========================================================================
 local function CollectScanItems(mode)
     local seen = {}
@@ -248,7 +118,6 @@ local function CollectScanItems(mode)
     local function AddItem(id, name)
         local nId = tonumber(id)
         if not nId or nId <= 0 then return end
-        if NS.VENDOR_REAGENT_PRICES and NS.VENDOR_REAGENT_PRICES[nId] then return end
         if seen[nId] then return end
         seen[nId] = true
         table.insert(list, { id = nId, name = name or ("Item #" .. tostring(nId)) })

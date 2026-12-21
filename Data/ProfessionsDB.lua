@@ -19,22 +19,7 @@ NS.PROFESSION_ORDER = {
     "firstaid",
 }
 
--- Pevne vendor ceny surovin v medacich (copper), ktere se kupuji u NPC a nehledaji na AH
-NS.VENDOR_REAGENT_PRICES = {
-    [3371]  = 4,    -- Empty Vial
-    [3372]  = 40,   -- Leaded Vial
-    [8925]  = 500,  -- Crystal Vial (5s)
-    [2321]  = 100,  -- Fine Thread
-    [4291]  = 500,  -- Silken Thread
-    [8343]  = 2000, -- Heavy Silken Thread
-    [14341] = 5000, -- Rune Thread (50s)
-    [4289]  = 50,   -- Salt
-    [2678]  = 10,   -- Mild Spices
-    [159]   = 5,    -- Refreshing Spring Water
-    [3713]  = 200,  -- Soothing Spices
-    [2880]  = 100,  -- Weak Flux
-    [3466]  = 2000, -- Strong Flux
-}
+-- Ceny se NIKDY nezapisuji natvrdo! Vsechny ceny resi PriceService.lua (Auctionator/aux/TSM -> AH cache -> GetItemInfo Vendor).
 
 NS.ProfessionsDB = {
     alchemy = {
@@ -457,7 +442,7 @@ NS.ProfessionsDB = {
         leveling = {
             { minSkill = 1,   maxSkill = 50,  itemId = 6218,  recipe = "Runed Copper Rod -> Enchant Bracer: Minor Health", mats = "~50x Strange Dust",             tag = "skillup", note = "Prvnich 50 bodu muzes vyexpit ciste pres Disenchanting!" },
             { minSkill = 50,  maxSkill = 90,  itemId = 10940, recipe = "Enchant Bracer: Minor Health / Stamina", mats = "~50x Strange Dust",                         tag = "skillup", note = "Enchantuj dokola jeden a ten samy Bracer v bagu." },
-            { minSkill = 90,  maxSkill = 135, itemId = 11288, recipe = "Runed Silver Rod -> Greater Magic Wand", mats = "~60x Strange Dust + 30x Soul Dust",        tag = "profit",  note = "Greater Magic Wand (lvl 13) se prodava na AH za 1-3g!" },
+            { minSkill = 90,  maxSkill = 135, itemId = 11288, recipe = "Runed Silver Rod -> Greater Magic Wand", mats = "~60x Strange Dust + 30x Soul Dust",        tag = "profit",  note = "Greater Magic Wand (lvl 13) miva stabilni poptavku u casteru na AH." },
             { minSkill = 135, maxSkill = 155, itemId = 11083, recipe = "Enchant Bracer: Lesser Stamina",     mats = "~45x Soul Dust",                                tag = "skillup", note = "Staci jen Soul Dust - nevyhazuj drahe Essence!" },
             { minSkill = 155, maxSkill = 185, itemId = 11130, recipe = "Runed Golden Rod -> Enchant Bracer: Lesser Strength", mats = "~60x Soul Dust",               tag = "skillup", note = "Vzdy si vyrob novy Rod na 100 / 150 / 200 / 290." },
             { minSkill = 185, maxSkill = 220, itemId = 11137, recipe = "Enchant Bracer: Strength -> Cloak: Greater Defense", mats = "~100x Vision Dust",             tag = "skillup", note = "Vision Dust byva na AH levny z 40kovych dungeonu." },
@@ -484,7 +469,7 @@ NS.ProfessionsDB = {
             },
             {
                 name = "Enchant Weapon - Crusader (sluzba)", itemId = nil, yield = 1, skill = "300", demand = "EXTREMNI",
-                why = "Absolutni BiS melee enchant (+100 Str proc). Sleduj zive naklady surovin + uctuj 10-20g dysko!",
+                why = "Absolutni BiS melee enchant (+100 Str proc). Sleduj zive naklady surovin + dysko za sluzbu dle ekonomiky serveru.",
                 reagents = {
                     { id = 14344, name = "Large Brilliant Shard", qty = 4 },
                     { id = 12811, name = "Righteous Orb",         qty = 2 },
@@ -492,7 +477,7 @@ NS.ProfessionsDB = {
             },
             {
                 name = "Enchant Weapon - Spell Power (+30)", itemId = nil, yield = 1, skill = "300", demand = "EXTREMNI",
-                why = "MC drop recept - vysoke poplatky za enchant (+15-30g nad cenu surovin)!",
+                why = "MC drop recept - vysoka poptavka u casteru (cena sluzby dle ekonomiky serveru).",
                 reagents = {
                     { id = 14344, name = "Large Brilliant Shard",   qty = 4 },
                     { id = 16203, name = "Greater Eternal Essence", qty = 12 },
@@ -623,8 +608,7 @@ NS.ProfessionsDB = {
         profit = {
             {
                 name = "Heavy Runecloth Bandage", itemId = 14530, yield = 1, skill = "290", demand = "VYSOKA",
-                why = "Pokud je 2x Runecloth levnejsi nez vendor cena 40s (nebo AH cena), vydelavas ciste zlato bez rizika!",
-                vendorPrice = 4000,
+                why = "Porovnej realnou cenu 2x Runecloth z AH oproti realne Vendor cene bandaze - casto bezrizikovy zisk!",
                 reagents = {
                     { id = 14047, name = "Runecloth",           qty = 2 },
                 },

@@ -202,6 +202,19 @@ local function ShowItemOrCustomTooltip(owner, itemId, title, body, extra)
         if (not ok) or (GameTooltip.NumLines and GameTooltip:NumLines() == 0) then
             GameTooltip:SetText(title or ("Item #" .. tostring(itemId)), 0.90, 0.76, 0.35)
         end
+        if NS.PriceService and NS.PriceService.GetPriceInfo then
+            local pi = NS.PriceService.GetPriceInfo(itemId)
+            GameTooltip:AddLine(" ")
+            if pi.ahPrice and pi.ahPrice > 0 then
+                GameTooltip:AddLine("AH (" .. tostring(pi.ahSourceLabel or "AH") .. "): " .. NS.FormatMoney(pi.ahPrice), 0.20, 0.83, 0.60, true)
+            else
+                GameTooltip:AddLine(NS.PriceService.NO_AH_TEXT, 0.65, 0.61, 0.54, true)
+                GameTooltip:AddLine(NS.PriceService.NO_AH_TOOLTIP, 0.55, 0.51, 0.44, true)
+            end
+            if pi.vendorSellPrice and pi.vendorSellPrice > 0 then
+                GameTooltip:AddLine("Vendor cena: " .. NS.FormatMoney(pi.vendorSellPrice), 0.90, 0.88, 0.82, true)
+            end
+        end
         if extra then
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine(extra, 0.90, 0.76, 0.35, true)
@@ -730,8 +743,9 @@ local function RefreshAdvisorDashboard()
 
     dash.lvlBadge:SetBadgeText("Lvl " .. adv.recZone.minLvl .. "-" .. adv.recZone.maxLvl)
     local foreverTag = adv.recZone.isForever and "  |cffe5c158[FOREVER]|r" or ""
+    local verTag = (adv.recZone.verified == false) and "  |cff8c8270[Orientacni]|r" or ""
     local stayTag = adv.stayInCurrent and "  |cff34d399[ZUSTAN ZDE]|r" or ""
-    dash.zoneName:SetText("|cffe8e2d5" .. string.upper(adv.recZone.name) .. "|r" .. foreverTag .. stayTag)
+    dash.zoneName:SetText("|cffe8e2d5" .. string.upper(adv.recZone.name) .. "|r" .. foreverTag .. verTag .. stayTag)
     dash.zoneDesc:SetText("|cffb5aa97" .. adv.recZone.summary .. "|r")
 
     local dungs = adv.recDungeons or adv.milestone.dungeons or {}
@@ -1009,7 +1023,16 @@ local function RenderWikiDetailPane(entry)
 
     local facTxt = (entry.faction == "Both" or not entry.faction) and "Obe frakce" or entry.faction
     local lvlTxt = (entry.minLvl and entry.maxLvl) and ("Lvl " .. entry.minLvl .. "-" .. entry.maxLvl) or "Lvl 1-60"
-    wf.dMeta:SetText("|cff34d399" .. lvlTxt .. "|r   |cff8c8270*|r   |cffe8e2d5" .. facTxt .. "|r")
+    local verStr = ""
+    if entry.zoneId and NS.FindZoneById then
+        local zObj = NS.FindZoneById(entry.zoneId)
+        if zObj then
+            verStr = (zObj.verified == true)
+                and "   |cff8c8270*|r   |cff34d399[Overeno na Forever]|r"
+                or "   |cff8c8270*|r   |cff8c8270[Orientacni]|r"
+        end
+    end
+    wf.dMeta:SetText("|cff34d399" .. lvlTxt .. "|r   |cff8c8270*|r   |cffe8e2d5" .. facTxt .. "|r" .. verStr)
 
     wf.curZoneId = entry.zoneId
     if entry.zoneId then
@@ -2055,24 +2078,28 @@ local function RenderProfessionsTab()
         if NS.GetAHScanSummary then
             ahCount, ahNewest = NS.GetAHScanSummary()
         end
+        local extAddons = (NS.PriceService and NS.PriceService.GetDetectedPriceAddons and NS.PriceService.GetDetectedPriceAddons()) or {}
+        local hasExt = (#extAddons > 0)
+        local hasAnyAH = (ahCount > 0) or hasExt
+        local extStr = hasExt and ("Napojeno: |cff34d399" .. NS.SafeConcat(extAddons, ", ") .. "|r") or "Externi AH addon: nezjisten"
 
-        local ahHeaderTitle = (ahCount > 0)
-            and ("|cff34d399ZIVE CENY Z AUKCNI SINE (AH)|r  |cff8c8270(" .. tostring(ahCount) .. " itemu * " .. (NS.FormatPriceAge and NS.FormatPriceAge(ahNewest) or "") .. ")|r")
-            or "|cffe5c158ZATIM BEZ SKENU AUKCNI SINE (AH)|r"
-        local ahHeaderBody = (ahCount > 0)
-            and "|cffe8e2d5Recepty jsou serazeny od nejvyssiho realneho zisku (prodej po 5% AH poplatku minus aktualni cena surovin). Otevri Aukci pro novy sken nebo napis |cffffffff/vcx scan|r.|r"
-            or "|cffe8e2d5Prijd k aukcionari, otevri okno Aukce a klikni na tlacitko |cfffff0b3'Skenovat moje profese'|r nad oknem AH. Ceny a realny zisk se pak okamzite napocitaji zive!|r"
+        local ahHeaderTitle = hasAnyAH
+            and ("|cff34d399REALNE CENY (PRICESERVICE)|r  |cff8c8270(" .. extStr .. " * AH cache: " .. tostring(ahCount) .. ")|r")
+            or "|cffe5c158AH: NENASKENOVANO (ZADNE VYMYSLENE CENY)|r"
+        local ahHeaderBody = hasAnyAH
+            and "|cffe8e2d5Zobrazuji se vyhradne realne ceny (priorita: Auctionator / aux / TSM -> vlastni AH cache -> realny Vendor). Otevri Aukci pro aktualizaci.|r"
+            or "|cffe8e2d5VoxCodex si nikdy nevymysli ceny z AH. Otevri aukci (prohlizeni nebo tlacitko 'Skenovat moje profese') nebo pouzij Auctionator / aux / TSM pro realne ceny!|r"
 
         table.insert(entries, {
-            bg = (ahCount > 0) and { 0.043, 0.125, 0.095, 0.96 } or NS.THEME.bgActiveTab,
-            br = (ahCount > 0) and NS.THEME.borderTeal or NS.THEME.borderGold,
-            accent = (ahCount > 0) and { 0.20, 0.83, 0.60 } or { 0.83, 0.69, 0.22 },
+            bg = hasAnyAH and { 0.043, 0.125, 0.095, 0.96 } or NS.THEME.bgActiveTab,
+            br = hasAnyAH and NS.THEME.borderTeal or NS.THEME.borderGold,
+            accent = hasAnyAH and { 0.20, 0.83, 0.60 } or { 0.83, 0.69, 0.22 },
             title = ahHeaderTitle,
-            badge = (ahCount > 0) and "|cff34d399ZIVA DATA|r" or "|cfffbbf24Otevri AH|r",
+            badge = hasAnyAH and "|cff34d399REALNA DATA|r" or "|cfffbbf24AH: nenaskenovano|r",
             body = ahHeaderBody,
         })
 
-        -- Vyhodnot vsechny profit recepty pres ziva AH data a serad od nejvyssiho zisku!
+        -- Vyhodnot vsechny profit recepty pres realna data z PriceService a serad od nejvyssiho zisku
         local evaluated = {}
         for idx, pr in ipairs(pData.profit or {}) do
             local ev = NS.EvaluateCraftProfit and NS.EvaluateCraftProfit(pr) or nil
@@ -2096,9 +2123,13 @@ local function RenderProfessionsTab()
             local cardBg = NS.THEME.bgCard
             local cardBr = NS.THEME.borderCard
             local accent = { 0.83, 0.69, 0.22 }
-            local badge = "|cff8c8270Otevri AH pro sken|r"
+            local badge = "|cff8c8270AH: nenaskenovano|r"
             local bodyLine = "|cffe8e2d5" .. pr.why .. "|r"
             local subLine = ""
+            local vendorTag = (ev and ev.vendorSellPrice and ev.vendorSellPrice > 0)
+                and ("Vendor: " .. NS.FormatMoney(ev.vendorSellPrice))
+                or nil
+            local srcLbl = (ev and ev.sellSrcLabel) or "AH"
 
             if ev and ev.profit ~= nil then
                 if ev.profit > 0 then
@@ -2112,24 +2143,28 @@ local function RenderProfessionsTab()
                     accent = { 0.90, 0.27, 0.27 }
                     badge = "|cffef4444ZTRATA: " .. NS.FormatMoney(ev.profit, true) .. "|r"
                 end
-                local sellTag = ev.usedVendorSell and "Vendor" or ("AH (po 5%): " .. NS.FormatMoney(ev.netSell) .. " | Skladem: " .. tostring(ev.sellQty) .. " ks")
-                if ev.usedVendorSell then
-                    sellTag = "Vendor: " .. NS.FormatMoney(ev.netSell)
+                local sellTag = srcLbl .. " (po 5%): " .. NS.FormatMoney(ev.netSell)
+                if vendorTag then
+                    sellTag = sellTag .. " | " .. vendorTag
                 end
                 bodyLine = "|cffe5c158" .. sellTag .. "|r   |cff8c8270*|r   |cffe8e2d5Naklady: " .. NS.FormatMoney(ev.matCost) .. "|r\n|cffb5aa97" .. pr.why .. "|r"
                 subLine = "|cff8c8270Suroviny: " .. ev.matSummary .. "  *  " .. NS.FormatPriceAge(ev.timestamp) .. "|r"
             elseif ev and ev.isService and ev.matCost > 0 then
                 accent = { 0.83, 0.69, 0.22 }
                 badge = "|cffe5c158Mat: " .. NS.FormatMoney(ev.matCost) .. "|r"
-                bodyLine = "|cffe5c158Zive naklady surovin z AH:|r " .. NS.FormatMoney(ev.matCost) .. " |cff8c8270(+ dysko za enchant)|r\n|cffb5aa97" .. pr.why .. "|r"
+                bodyLine = "|cffe5c158Realne naklady surovin z AH:|r " .. NS.FormatMoney(ev.matCost) .. "\n|cffb5aa97" .. pr.why .. "|r"
                 subLine = "|cff8c8270Suroviny: " .. ev.matSummary .. "  *  " .. NS.FormatPriceAge(ev.timestamp) .. "|r"
             elseif ev and ev.netSell then
                 badge = "|cffe5c158AH: " .. NS.FormatMoney(ev.netSell) .. "|r"
-                bodyLine = "|cffe5c158Prodej (po 5%):|r " .. NS.FormatMoney(ev.netSell) .. " |cff8c8270(chybi ceny nekterych surovin - naskenuj AH)|r\n|cffb5aa97" .. pr.why .. "|r"
+                local vPart = vendorTag and (" | " .. vendorTag) or ""
+                bodyLine = "|cffe5c158" .. srcLbl .. " (po 5%):|r " .. NS.FormatMoney(ev.netSell) .. vPart .. " |cff8c8270(chybi ceny surovin - otevri AH)|r\n|cffb5aa97" .. pr.why .. "|r"
                 subLine = "|cff8c8270Suroviny: " .. ev.matSummary .. "|r"
             else
-                local demCol = (pr.demand == "EXTREMNI") and "34d399" or ((pr.demand == "VYSOKA") and "fbbf24" or "9c9280")
-                badge = "|cff" .. demCol .. "Poptavka: " .. tostring(pr.demand) .. "|r"
+                badge = "|cff8c8270AH: nenaskenovano|r"
+                local pricePrefix = vendorTag
+                    and ("|cff8c8270AH: nenaskenovano|r   |cff8c8270*|r   |cffe5c158" .. vendorTag .. "|r\n")
+                    or "|cff8c8270AH: nenaskenovano (Otevri aukci nebo pouzij Auctionator pro realne ceny)|r\n"
+                bodyLine = pricePrefix .. "|cffb5aa97" .. pr.why .. "|r"
                 if ev and ev.matSummary ~= "" then
                     subLine = "|cff8c8270Suroviny: " .. ev.matSummary .. "|r"
                 end
@@ -2143,7 +2178,7 @@ local function RenderProfessionsTab()
                 icon = pData.icon,
                 tooltipTitle = pr.name,
                 tooltipBody = pr.why,
-                tooltipExtra = pr.itemId and "Shift-klik: vlozit item do chatu" or "Enchant / Sluzba (bez primeho itemu v AH)",
+                tooltipExtra = pr.itemId and "Shift-klik: vlozit item do chatu" or "Enchant / Sluzba (otevri aukci pro ceny surovin)",
                 title = "|cffe5c158" .. pr.name .. "|r  |cff8c8270(Skill " .. tostring(pr.skill) .. ")|r",
                 badge = badge,
                 body = bodyLine,
