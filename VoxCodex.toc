@@ -1,14 +1,15 @@
-## Interface: 16001, 16002
+## Interface: 16002
 ## Title: |cfff2d98cVoxCodex|r
-## Notes: Pruvodce pro WoW Forever 1.60.2 (1-60): WorldMap overlay (M), Realne AH ceny (PriceService), Profese, Master-Detail Wiki, Vsech 9 class, Talent Roadmap, Smart Advisor a Mini-HUD (/vcx).
+## Notes: Pruvodce pro WoW Forever 1.60.2 (1-60): Zive profese, Dungeony & Loot, BiS prehled, WorldMap overlay (M), PriceService, Vsech 9 class, zive Talenty & Mini-HUD (/vcx).
 ## Author: StudioVoxario
-## Version: 5.5
+## Version: 6.0
 ## X-Curse-Project-ID: 1890131
 ## IconTexture: Interface\AddOns\VoxCodex\Media\Logo
 ## SavedVariables: VoxCodexDB
 
 Data.lua
 Data\ZonesDB.lua
+Data\DungeonsDB.lua
 Data\ClassBuilds.lua
 Data\WikiDB.lua
 Data\AdvisorRules.lua
@@ -20,4 +21,6 @@ Map.lua
 AuctionScanner.lua
 Professions.lua
 Advisor.lua
+BisView.lua
+DungeonsView.lua
 MainWindow.lua

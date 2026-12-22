@@ -1,7 +1,7 @@
 -- VoxCodex - Professions.lua (StudioVoxario)
--- Ziva detekce naucenych profesii postavy (GetProfessions + GetNumSkillLines + C_TradeSkillUI)
--- + Prima integrace Radce profesii do TradeSkillFrame, CraftFrame i moderniho ProfessionsFrame
--- Vsechny API volani a hooky obalene v pcall (100% kompatibilni s WoW Forever 1.60.1 / 1.60.2), ciste ASCII
+-- Ziva detekce naucenych profesii i vsech REALNE NAUCENYCH receptu postavy
+-- + Prima integrace Radce profesii do TradeSkillFrame, CraftFrame i ProfessionsFrame
+-- Vsechny API volani a hooky obalene v pcall (WoW Forever 1.60.2), ciste ASCII
 
 local NS = VoxCodexNS
 
@@ -15,7 +15,7 @@ local profCollapseTab = nil
 local currentHostFrame = nil
 local currentOpenProfId = nil
 
--- Univerzalni WoW SkillLine ID -> VoxCodex profId (funguje bez ohledu na lokalizaci ci prefix "Classic ...")
+-- Univerzalni WoW SkillLine ID -> VoxCodex profId (funguje bez ohledu na lokalizaci)
 local SKILL_LINE_TO_ID = {
     [171] = "alchemy",
     [164] = "blacksmithing",
@@ -150,7 +150,7 @@ function NS.GetPlayerProfessions()
         end
     end
 
-    -- 2) Classic API: GetNumSkillLines() + GetSkillLineInfo(i) (vcetne First Aid v Classic tabu!)
+    -- 2) Zakladni skill list API: GetNumSkillLines() + GetSkillLineInfo(i)
     if GetNumSkillLines and GetSkillLineInfo then
         local okCount, numSkills = pcall(GetNumSkillLines)
         if okCount and type(numSkills) == "number" and numSkills > 0 then
@@ -215,93 +215,380 @@ function NS.PrintProfessionsDebug()
     NS.Print("Crafting profese v VoxCodexu: " .. tostring(#learnedOrder))
 end
 
--- Vraci 1-3 nejvyhodnejsi recepty z databaze pro aktualni skill otevrene profese
-local function GetCurrentSkillRecommendations(profData, curSkill)
-    local recs = {}
-    if not profData or type(profData.leveling) ~= "table" then return recs end
+-- =========================================================================
+-- 1B. ZIVE CTENI A UKLADANI REALNE NAUCENYCH RECEPTU POSTAVY (SavedVariables)
+-- =========================================================================
+local DIFF_META = {
+    optimal = { label = "Oranzova (100% skill-up)", short = "ORANZOVA", hex = "ff8040", order = 1 },
+    medium  = { label = "Zluta (vysoka sance)",     short = "ZLUTA",    hex = "ffff00", order = 2 },
+    easy    = { label = "Zelena (nizka sance)",     short = "ZELENA",   hex = "40bf40", order = 3 },
+    trivial = { label = "Seda (bez skill-upu)",     short = "SEDA",     hex = "9c9280", order = 4 },
+}
 
-    local skill = tonumber(curSkill) or 1
-    local matchIdx = nil
+function NS.GetRecipeDifficultyMeta(skillType)
+    return DIFF_META[skillType] or DIFF_META.trivial
+end
 
-    for idx, step in ipairs(profData.leveling) do
-        if skill >= step.minSkill and skill < step.maxSkill then
-            matchIdx = idx
-            break
+local function GetCharRecipeKey()
+    local name = (UnitName and UnitName("player")) or "Unknown"
+    local realm = (GetRealmName and GetRealmName()) or "Forever"
+    return tostring(name) .. "-" .. tostring(realm)
+end
+
+local function GetCharSavedRecipesTable()
+    NS.EnsureDB()
+    if type(VoxCodexDB.learnedRecipes) ~= "table" then
+        VoxCodexDB.learnedRecipes = {}
+    end
+    local key = GetCharRecipeKey()
+    if type(VoxCodexDB.learnedRecipes[key]) ~= "table" then
+        VoxCodexDB.learnedRecipes[key] = {}
+    end
+    return VoxCodexDB.learnedRecipes[key]
+end
+
+local function SaveLearnedRecipesForProf(profId, skillName, rank, maxRank, recipes)
+    if not profId then return end
+    local charTbl = GetCharSavedRecipesTable()
+    charTbl[profId] = {
+        profId = profId,
+        skillName = skillName,
+        rank = tonumber(rank) or 0,
+        maxRank = tonumber(maxRank) or 75,
+        updatedAt = (time and time()) or 0,
+        recipes = recipes or {},
+    }
+end
+
+function NS.GetSavedLearnedRecipes(profId)
+    if not profId then return nil end
+    local charTbl = GetCharSavedRecipesTable()
+    return charTbl[profId]
+end
+
+function NS.EvaluateLearnedRecipe(rec)
+    if not rec then return nil end
+    local PS = NS.PriceService
+    local matCost = 0
+    local missingMats = 0
+    local matParts = {}
+    local reagents = rec.reagents or {}
+
+    for _, r in ipairs(reagents) do
+        local qty = tonumber(r.qty) or 1
+        local have = tonumber(r.have) or 0
+        local pi = (PS and r.id and r.id > 0) and PS.GetPriceInfo(r.id) or nil
+        if pi and pi.ahPrice and pi.ahPrice > 0 then
+            local sub = pi.ahPrice * qty
+            matCost = matCost + sub
+            table.insert(matParts, tostring(qty) .. "x " .. (r.name or "?") .. " (" .. NS.FormatMoney(sub) .. ")")
+        else
+            missingMats = missingMats + 1
+            table.insert(matParts, tostring(have) .. "/" .. tostring(qty) .. " " .. (r.name or "?"))
         end
     end
 
-    if skill >= 300 then
-        for i = 1, math.min(3, #(profData.profit or {})) do
-            local pr = profData.profit[i]
-            table.insert(recs, {
-                range = "Skill " .. tostring(pr.skill),
-                recipe = pr.name,
-                note = pr.why,
-                tag = "profit",
-            })
-        end
-        return recs
+    local outInfo = (PS and rec.itemId and rec.itemId > 0) and PS.GetPriceInfo(rec.itemId) or nil
+    local ahPrice = outInfo and outInfo.ahPrice or nil
+    local ahSrcLabel = outInfo and outInfo.ahSourceLabel or nil
+    local vendorSell = outInfo and outInfo.vendorSellPrice or nil
+    local netSell = (ahPrice and ahPrice > 0) and math.floor(ahPrice * 0.95 + 0.5) or nil
+
+    local profit = nil
+    if netSell and #reagents > 0 and missingMats == 0 then
+        profit = netSell - matCost
     end
 
-    if not matchIdx then
-        matchIdx = #profData.leveling
+    return {
+        ahPrice = ahPrice,
+        ahSrcLabel = ahSrcLabel,
+        netSell = netSell,
+        vendorSell = vendorSell,
+        matCost = matCost,
+        missingMats = missingMats,
+        profit = profit,
+        matSummary = NS.SafeConcat(matParts, " + "),
+    }
+end
+
+local function NormalizeModernDiff(relDiff)
+    if relDiff == 0 then return "optimal"
+    elseif relDiff == 1 then return "medium"
+    elseif relDiff == 2 then return "easy"
     end
+    return "trivial"
+end
 
-    local curStep = profData.leveling[matchIdx]
-    if curStep then
-        table.insert(recs, {
-            range = "Skill " .. curStep.minSkill .. "-" .. curStep.maxSkill,
-            recipe = curStep.recipe,
-            note = curStep.note .. " (" .. curStep.mats .. ")",
-            tag = curStep.tag or "skillup",
-            isCurrent = true,
-        })
-    end
+-- Zive nacte VSECHNY realne naucene recepty z prave otevreneho okna profese
+function NS.ScanAndSaveOpenProfessionRecipes()
+    local recipes = {}
+    local profId, skillName, rank, maxRank = nil, nil, 0, 75
 
-    local nextStep = profData.leveling[matchIdx + 1]
-    if nextStep then
-        table.insert(recs, {
-            range = "Dalsi (" .. nextStep.minSkill .. "-" .. nextStep.maxSkill .. ")",
-            recipe = nextStep.recipe,
-            note = nextStep.note,
-            tag = nextStep.tag or "skillup",
-            isCurrent = false,
-        })
-    end
+    -- 1) TradeSkillFrame (GetNumTradeSkills / GetTradeSkillInfo / GetTradeSkillItemLink / Reagents)
+    if TradeSkillFrame and TradeSkillFrame:IsShown() and GetTradeSkillLine and GetNumTradeSkills and GetTradeSkillInfo then
+        local okL, sName, sRank, sMax = pcall(GetTradeSkillLine)
+        if okL and sName and sName ~= "UNKNOWN" then
+            skillName = sName
+            rank = tonumber(sRank) or 0
+            maxRank = tonumber(sMax) or 75
+            profId = NS.ResolveProfessionId(sName, nil)
 
-    if profData.profit and profData.profit[1] then
-        -- Vyber recept s nejvyssim ZIVYM ziskem z AH (pokud je naskenovano)
-        local bestPr = profData.profit[1]
-        local bestEv = NS.EvaluateCraftProfit and NS.EvaluateCraftProfit(bestPr) or nil
-        local bestScore = (bestEv and bestEv.profit) or -999999999
-
-        if NS.EvaluateCraftProfit then
-            for _, cand in ipairs(profData.profit) do
-                local ev = NS.EvaluateCraftProfit(cand)
-                if ev and ev.profit and ev.profit > bestScore then
-                    bestScore = ev.profit
-                    bestPr = cand
-                    bestEv = ev
+            local okN, num = pcall(GetNumTradeSkills)
+            if okN and type(num) == "number" and num > 0 then
+                for i = 1, num do
+                    local okI, rName, rType, numAvail = pcall(GetTradeSkillInfo, i)
+                    if okI and rName and rType and rType ~= "header" and rType ~= "subheader" then
+                        local itemId = nil
+                        if GetTradeSkillItemLink then
+                            local okLink, link = pcall(GetTradeSkillItemLink, i)
+                            if okLink and link and NS.ParseItemLink then
+                                itemId = NS.ParseItemLink(link)
+                            end
+                        end
+                        local rList = {}
+                        if GetTradeSkillNumReagents and GetTradeSkillReagentInfo then
+                            local okRN, nReag = pcall(GetTradeSkillNumReagents, i)
+                            if okRN and type(nReag) == "number" then
+                                for r = 1, nReag do
+                                    local okR, reagName, _, reagCount, playerCount = pcall(GetTradeSkillReagentInfo, i, r)
+                                    if okR and reagName then
+                                        local reagId = nil
+                                        if GetTradeSkillReagentItemLink then
+                                            local okRL, rLink = pcall(GetTradeSkillReagentItemLink, i, r)
+                                            if okRL and rLink and NS.ParseItemLink then
+                                                reagId = NS.ParseItemLink(rLink)
+                                            end
+                                        end
+                                        table.insert(rList, {
+                                            id = reagId,
+                                            name = reagName,
+                                            qty = tonumber(reagCount) or 1,
+                                            have = tonumber(playerCount) or 0,
+                                        })
+                                    end
+                                end
+                            end
+                        end
+                        table.insert(recipes, {
+                            index = i,
+                            name = rName,
+                            skillType = rType,
+                            numAvailable = tonumber(numAvail) or 0,
+                            itemId = itemId,
+                            reagents = rList,
+                        })
+                    end
                 end
             end
         end
+    -- 2) CraftFrame (Enchanting: GetNumCrafts / GetCraftInfo / GetCraftItemLink / Reagents)
+    elseif CraftFrame and CraftFrame:IsShown() and GetCraftDisplaySkillLine and GetNumCrafts and GetCraftInfo then
+        local okL, sName, sRank, sMax = pcall(GetCraftDisplaySkillLine)
+        if okL and sName then
+            skillName = sName
+            rank = tonumber(sRank) or 0
+            maxRank = tonumber(sMax) or 75
+            profId = NS.ResolveProfessionId(sName, nil)
 
-        local profitNote = bestPr.why
-        if bestEv and bestEv.profit then
-            profitNote = "Zive z AH -> Zisk: " .. NS.FormatMoney(bestEv.profit, true) .. " (prodej " .. NS.FormatMoney(bestEv.netSell) .. ", mat " .. NS.FormatMoney(bestEv.matCost) .. ")"
-        elseif bestEv and bestEv.isService and bestEv.matCost > 0 then
-            profitNote = "Naklady surovin (AH): " .. NS.FormatMoney(bestEv.matCost) .. " | " .. bestPr.why
-        elseif bestEv and bestEv.vendorSellPrice and bestEv.vendorSellPrice > 0 then
-            profitNote = "AH: nenaskenovano | Vendor: " .. NS.FormatMoney(bestEv.vendorSellPrice) .. " | " .. bestPr.why
-        else
-            profitNote = "AH: nenaskenovano (otevri AH / Auctionator) | " .. bestPr.why
+            local okN, num = pcall(GetNumCrafts)
+            if okN and type(num) == "number" and num > 0 then
+                for i = 1, num do
+                    local okI, rName, _, rType, numAvail = pcall(GetCraftInfo, i)
+                    if okI and rName and rType and rType ~= "header" then
+                        local itemId = nil
+                        if GetCraftItemLink then
+                            local okLink, link = pcall(GetCraftItemLink, i)
+                            if okLink and link and NS.ParseItemLink then
+                                itemId = NS.ParseItemLink(link)
+                            end
+                        end
+                        local rList = {}
+                        if GetCraftNumReagents and GetCraftReagentInfo then
+                            local okRN, nReag = pcall(GetCraftNumReagents, i)
+                            if okRN and type(nReag) == "number" then
+                                for r = 1, nReag do
+                                    local okR, reagName, _, reagCount, playerCount = pcall(GetCraftReagentInfo, i, r)
+                                    if okR and reagName then
+                                        local reagId = nil
+                                        if GetCraftReagentItemLink then
+                                            local okRL, rLink = pcall(GetCraftReagentItemLink, i, r)
+                                            if okRL and rLink and NS.ParseItemLink then
+                                                reagId = NS.ParseItemLink(rLink)
+                                            end
+                                        end
+                                        table.insert(rList, {
+                                            id = reagId,
+                                            name = reagName,
+                                            qty = tonumber(reagCount) or 1,
+                                            have = tonumber(playerCount) or 0,
+                                        })
+                                    end
+                                end
+                            end
+                        end
+                        table.insert(recipes, {
+                            index = i,
+                            name = rName,
+                            skillType = rType,
+                            numAvailable = tonumber(numAvail) or 0,
+                            itemId = itemId,
+                            reagents = rList,
+                        })
+                    end
+                end
+            end
         end
+    -- 3) Moderni ProfessionsFrame + C_TradeSkillUI
+    elseif ProfessionsFrame and ProfessionsFrame:IsShown() and C_TradeSkillUI then
+        local info = nil
+        if C_TradeSkillUI.GetChildProfessionInfo then
+            local ok, res = pcall(C_TradeSkillUI.GetChildProfessionInfo)
+            if ok and type(res) == "table" and res.professionName and res.professionName ~= "" then
+                info = res
+            end
+        end
+        if not info and C_TradeSkillUI.GetBaseProfessionInfo then
+            local ok, res = pcall(C_TradeSkillUI.GetBaseProfessionInfo)
+            if ok and type(res) == "table" and res.professionName then
+                info = res
+            end
+        end
+        if info then
+            skillName = info.professionName
+            rank = tonumber(info.skillLevel) or 0
+            maxRank = tonumber(info.maxSkillLevel) or 75
+            profId = NS.ResolveProfessionId(skillName, info.parentProfessionID or info.professionID)
 
+            if C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetRecipeInfo then
+                local okIds, ids = pcall(C_TradeSkillUI.GetAllRecipeIDs)
+                if okIds and type(ids) == "table" then
+                    for _, rid in ipairs(ids) do
+                        local okR, rInfo = pcall(C_TradeSkillUI.GetRecipeInfo, rid)
+                        if okR and type(rInfo) == "table" and rInfo.learned and rInfo.name then
+                            local rList = {}
+                            if C_TradeSkillUI.GetRecipeSchematic then
+                                local okS, sch = pcall(C_TradeSkillUI.GetRecipeSchematic, rid, false)
+                                if okS and type(sch) == "table" and type(sch.reagentSlotSchematics) == "table" then
+                                    for _, slot in ipairs(sch.reagentSlotSchematics) do
+                                        local first = slot.reagents and slot.reagents[1]
+                                        if first and first.itemID then
+                                            local rName = (NS.GetItemInfoCompat and NS.GetItemInfoCompat(first.itemID)) or ("Item #" .. tostring(first.itemID))
+                                            local haveCnt = (GetItemCount and GetItemCount(first.itemID, true)) or 0
+                                            table.insert(rList, {
+                                                id = first.itemID,
+                                                name = rName,
+                                                qty = tonumber(slot.quantityRequired) or 1,
+                                                have = tonumber(haveCnt) or 0,
+                                            })
+                                        end
+                                    end
+                                end
+                            end
+                            table.insert(recipes, {
+                                index = rid,
+                                name = rInfo.name,
+                                skillType = NormalizeModernDiff(rInfo.relativeDifficulty),
+                                numAvailable = tonumber(rInfo.numAvailable) or 0,
+                                itemId = rInfo.outputItemID or rInfo.itemID,
+                                reagents = rList,
+                            })
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if profId and #recipes > 0 then
+        SaveLearnedRecipesForProf(profId, skillName, rank, maxRank, recipes)
+    end
+    return profId, recipes
+end
+
+-- Vraci 1-3 nejvyhodnejsi recepty VYHRADNE z realne naucenych receptu postavy!
+local function GetLiveLearnedRecommendations(liveRecipes)
+    local recs = {}
+    if type(liveRecipes) ~= "table" or #liveRecipes == 0 then
+        return recs
+    end
+
+    local evaluated = {}
+    for idx, r in ipairs(liveRecipes) do
+        local dm = NS.GetRecipeDifficultyMeta(r.skillType)
+        local ev = NS.EvaluateLearnedRecipe(r)
+        local canCraft = (tonumber(r.numAvailable) or 0) > 0
+        -- Skore pro skill-up: nejdriv Oranzova -> Zluta -> Zelena, bonus za to ze mam suroviny hned ted!
+        local skillScore = (5 - dm.order) * 100 + (canCraft and 50 or 0) + math.min(20, tonumber(r.numAvailable) or 0)
+        table.insert(evaluated, {
+            origIdx = idx,
+            rec = r,
+            dm = dm,
+            ev = ev,
+            canCraft = canCraft,
+            skillScore = skillScore,
+        })
+    end
+
+    -- 1) TOP recept na skill-up (pouze nauceny!)
+    local bySkill = {}
+    for _, x in ipairs(evaluated) do table.insert(bySkill, x) end
+    table.sort(bySkill, function(a, b)
+        if a.skillScore ~= b.skillScore then return a.skillScore > b.skillScore end
+        return a.origIdx < b.origIdx
+    end)
+
+    local usedNames = {}
+    local function FormatPriceNote(x)
+        local availStr = x.canCraft
+            and ("|cff34d399Muzes vyrobit: " .. tostring(x.rec.numAvailable) .. " ks|r")
+            or "|cff8c8270Chybi suroviny (0 ks)|r"
+        local ev = x.ev
+        if ev and ev.profit ~= nil then
+            return availStr .. " | Zisk AH: " .. NS.FormatMoney(ev.profit, true)
+        elseif ev and ev.ahPrice and ev.ahPrice > 0 then
+            return availStr .. " | AH: " .. NS.FormatMoney(ev.ahPrice)
+        elseif ev and ev.vendorSell and ev.vendorSell > 0 then
+            return availStr .. " | AH: nenaskenovano | Vendor: " .. NS.FormatMoney(ev.vendorSell)
+        end
+        return availStr .. " | AH: nenaskenovano"
+    end
+
+    -- Pridej az 2 nejlepsi naucene skill-up / ihned vyrobitelne recepty
+    for _, x in ipairs(bySkill) do
+        if #recs >= 2 then break end
+        if not usedNames[x.rec.name] then
+            usedNames[x.rec.name] = true
+            table.insert(recs, {
+                range = x.dm.short .. (x.canCraft and (" * " .. tostring(x.rec.numAvailable) .. " ks") or " * 0 ks"),
+                recipe = x.rec.name,
+                note = FormatPriceNote(x),
+                tag = (x.rec.skillType == "optimal" or x.rec.skillType == "medium") and "skillup" or "profit",
+                diffHex = x.dm.hex,
+                isCurrent = (#recs == 0),
+            })
+        end
+    end
+
+    -- 3) Nejziskovejsi nauceny recept dle realneho PriceService (AH zisk nebo Vendor)
+    local bestProfitItem = nil
+    local bestVal = -999999999
+    for _, x in ipairs(evaluated) do
+        if not usedNames[x.rec.name] then
+            local val = (x.ev and x.ev.profit) or (x.ev and x.ev.ahPrice) or (x.ev and x.ev.vendorSell) or -999999999
+            if val > bestVal then
+                bestVal = val
+                bestProfitItem = x
+            end
+        end
+    end
+
+    if bestProfitItem then
         table.insert(recs, {
-            range = (bestEv and bestEv.profit) and "Vydelek na AH (ZIVE)" or "Vydelek na AH",
-            recipe = bestPr.name,
-            note = profitNote,
+            range = (bestProfitItem.ev and bestProfitItem.ev.profit ~= nil) and "NEJVYSSI REALNY ZISK (AH)" or "NAUCENY RECEPT (CENY)",
+            recipe = bestProfitItem.rec.name,
+            note = FormatPriceNote(bestProfitItem),
             tag = "profit",
+            diffHex = bestProfitItem.dm.hex,
             isCurrent = false,
         })
     end
@@ -532,7 +819,7 @@ local function EnsureProfSidebar(hostFrame)
 
     local recHdr = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     recHdr:SetPoint("TOPLEFT", p, "TOPLEFT", 12, -72)
-    recHdr:SetText("|cffc8a253NEJVYHODNEJSI PRO TVUJ SKILL|r")
+    recHdr:SetText("|cffc8a253Z TVYCH NAUCENYCH RECEPTU (ZIVE)|r")
 
     p.recCards = {}
     for i = 1, 3 do
@@ -624,7 +911,7 @@ end
 -- 3. ZIVE CTENI OTEVRENEHO OKNA (TradeSkillFrame / CraftFrame / ProfessionsFrame)
 -- =========================================================================
 local function ReadOpenProfessionState()
-    -- 1) Classic TradeSkillFrame
+    -- 1) TradeSkillFrame
     if TradeSkillFrame and TradeSkillFrame:IsShown() and GetTradeSkillLine then
         local ok, skillName, rank, maxRank = pcall(GetTradeSkillLine)
         if ok and skillName and skillName ~= "UNKNOWN" then
@@ -643,7 +930,7 @@ local function ReadOpenProfessionState()
         end
     end
 
-    -- 2) Classic CraftFrame (Enchanting)
+    -- 2) CraftFrame (Enchanting)
     if CraftFrame and CraftFrame:IsShown() and GetCraftDisplaySkillLine then
         local ok, skillName, rank, maxRank = pcall(GetCraftDisplaySkillLine)
         if ok and skillName then
@@ -722,11 +1009,26 @@ function NS.RefreshProfessionSidebar()
     currentOpenProfId = profId
     local profData = profId and NS.ProfessionsDB and NS.ProfessionsDB[profId] or nil
 
+    -- Zive nacti VSECHNY realne naucene recepty prave otevrene profese a uloz do SavedVariables!
+    local _, liveRecipes = NS.ScanAndSaveOpenProfessionRecipes()
+    local liveCount = liveRecipes and #liveRecipes or 0
+
     profSidebar.skillTxt:SetText(
-        "|cffe5c158" .. tostring(skillName) .. "|r  |cff8c8270*|r  |cff34d399Skill " .. tostring(rank) .. " / " .. tostring(maxRank) .. "|r"
+        "|cffe5c158" .. tostring(skillName) .. "|r  |cff8c8270*|r  |cff34d399" .. tostring(rank) .. "/" .. tostring(maxRank) .. "|r  |cff8c8270(" .. tostring(liveCount) .. " rec.)|r"
     )
 
-    local recs = GetCurrentSkillRecommendations(profData, rank)
+    local recs = GetLiveLearnedRecommendations(liveRecipes)
+    if #recs == 0 then
+        table.insert(recs, {
+            range = "ZADNE NAUCENE RECEPTY",
+            recipe = "Nebyly nalezeny zadne recepty",
+            note = "Zkontroluj, zda nemas v okne profese zapnuty filtr, nebo navstiv trenera.",
+            tag = "skip",
+            diffHex = "8c8270",
+            isCurrent = false,
+        })
+    end
+
     for i = 1, 3 do
         local c = profSidebar.recCards[i]
         local r = recs[i]
@@ -735,18 +1037,24 @@ function NS.RefreshProfessionSidebar()
             local br = r.isCurrent and NS.THEME.borderGold or NS.THEME.borderInset
             NS.ApplyFlatBackdrop(c, bg, br)
 
-            local tagCol = (r.tag == "profit") and "34d399" or (r.isCurrent and "ffe680" or "8c8270")
+            local tagCol = r.diffHex or ((r.tag == "profit") and "34d399" or (r.isCurrent and "ffe680" or "8c8270"))
             c.tagTxt:SetText("|cff" .. tagCol .. r.range .. "|r")
             c.nameTxt:SetText("|cffe8e2d5" .. r.recipe .. "|r")
-
-            local shortNote = r.note or ""
-            if string.len(shortNote) > 68 then
-                shortNote = string.sub(shortNote, 1, 65) .. "..."
-            end
-            c.noteTxt:SetText("|cffb5aa97" .. shortNote .. "|r")
+            c.noteTxt:SetText("|cffb5aa97" .. (r.note or "") .. "|r")
             c:Show()
         else
             c:Hide()
+        end
+    end
+
+    -- Najdi zivy zaznam vybraneho receptu (numAvailable + realna cena z PriceService)
+    local selLive = nil
+    if selName and type(liveRecipes) == "table" then
+        for _, lr in ipairs(liveRecipes) do
+            if lr.name == selName then
+                selLive = lr
+                break
+            end
         end
     end
 
@@ -755,17 +1063,33 @@ function NS.RefreshProfessionSidebar()
     if tip then
         local colHex = StyleTagBadge(profSidebar.selBadge, tip.tag)
         profSidebar.selBadge.txt:SetText("|cff" .. colHex .. tip.label .. "|r")
-        profSidebar.selTitle:SetText("|cffe5c158" .. tip.recipe .. "|r")
+        local availBadge = ""
+        if selLive then
+            local dm = NS.GetRecipeDifficultyMeta(selLive.skillType)
+            availBadge = " |cff" .. dm.hex .. "[" .. dm.short .. "]|r"
+        end
+        profSidebar.selTitle:SetText("|cffe5c158" .. tip.recipe .. "|r" .. availBadge)
         local nStr = tip.note or ""
-        if string.len(nStr) > 95 then
-            nStr = string.sub(nStr, 1, 92) .. "..."
+        if selLive then
+            local ev = NS.EvaluateLearnedRecipe(selLive)
+            local liveLine = "Muzes vyrobit: " .. tostring(selLive.numAvailable or 0) .. " ks"
+            if ev and ev.profit ~= nil then
+                liveLine = liveLine .. " | Zisk AH: " .. NS.FormatMoney(ev.profit, true)
+            elseif ev and ev.ahPrice and ev.ahPrice > 0 then
+                liveLine = liveLine .. " | AH: " .. NS.FormatMoney(ev.ahPrice)
+            elseif ev and ev.vendorSell and ev.vendorSell > 0 then
+                liveLine = liveLine .. " | Vendor: " .. NS.FormatMoney(ev.vendorSell)
+            else
+                liveLine = liveLine .. " | AH: nenaskenovano"
+            end
+            nStr = liveLine .. "\n" .. nStr
         end
         profSidebar.selNote:SetText("|cffe8e2d5" .. nStr .. "|r")
     else
         NS.ApplyFlatBackdrop(profSidebar.selBadge, NS.THEME.bgCard, NS.THEME.borderInset)
         profSidebar.selBadge.txt:SetText("|cff8c8270Klikni na recept vlevo|r")
-        profSidebar.selTitle:SetText("|cffe8e2d5Vyber recept v seznamu|r")
-        profSidebar.selNote:SetText("|cff8c8270Zobrazi se hodnoceni: skill-up, vydelek na AH nebo tip pro tvou classu.|r")
+        profSidebar.selTitle:SetText("|cffe8e2d5Vyber nauceny recept|r")
+        profSidebar.selNote:SetText("|cff8c8270Zobrazi se realna obtiznost, pocet ks k vyrobe a srovnani cen z PriceService.|r")
     end
 end
 

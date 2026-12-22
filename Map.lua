@@ -4,7 +4,7 @@
 --   - Level zony + dungeony (nebo "Hlavni mesto") primo pod nativnim nazvem zony pri najeti mysi
 --     ve stejnem hernim fontu s cernym obrysem (bez pozadi a ramecku)
 --   - Cisty bocni panel filtru pripnuty napravo od WorldMapFrame (VoxCodexMapSidebar)
--- 100% nativni WoW API (Classic 1.12 / 1.13+ / WoW Forever 1.60.2), ciste ASCII
+-- 100% nativni WoW API (WoW Forever 1.60.2), ciste ASCII
 
 local NS = VoxCodexNS
 
@@ -21,7 +21,7 @@ local inHookGuard = false
 local labelFinderFrame = nil
 
 -- =========================================================================
--- KOMPLETNI DATABAZE HLAVNICH MEST & INDIVIDUALNICH ZON (Classic + Forever)
+-- KOMPLETNI DATABAZE HLAVNICH MEST & INDIVIDUALNICH ZON (WoW Forever)
 -- =========================================================================
 local CAPITAL_CITIES = {
     ["orgrimmar"]         = { name = "Orgrimmar",      faction = "Horda" },
@@ -130,14 +130,14 @@ local function DiscoverNativeAreaLabels()
         return nativeNameFS, nativeDescFS
     end
 
-    -- A) Klasicke globalni FontStringy (1.12 / WotLK / Classic)
+    -- A) Globalni FontStringy AreaLabel
     if WorldMapFrameAreaLabel and WorldMapFrameAreaLabel.GetText then
         nativeNameFS = WorldMapFrameAreaLabel
         nativeDescFS = WorldMapFrameAreaDescription
         return nativeNameFS, nativeDescFS
     end
 
-    -- B) Moderni Classic Era / 1.13+ / 1.60.2 MapCanvas: AreaLabelDataProviderMixin
+    -- B) MapCanvas: AreaLabelDataProviderMixin (WoW Forever 1.60.2)
     if WorldMapFrame and type(WorldMapFrame.dataProviders) == "table" then
         for dp in pairs(WorldMapFrame.dataProviders) do
             if type(dp) == "table" and dp.Label and dp.Label.Name and dp.Label.Name.GetText then
@@ -309,7 +309,7 @@ local function AttachNativeLabelHooks()
             pcall(hooksecurefunc, descFS, "SetText", OnNativeChange)
         end
     else
-        -- Zaloha pro stare 1.12 klienty bez hooksecurefunc
+        -- Zaloha bez hooksecurefunc
         local watcher = CreateFrame("Frame", "VoxCodexWMFallbackWatcher", WorldMapFrame)
         watcher:SetScript("OnUpdate", function()
             pcall(ApplySubLabelNow)
@@ -631,7 +631,7 @@ function NS.OpenWorldMapContinent(continentKey)
     NS.UpdateWorldMapPins()
 end
 
--- Mapovani Classic zoneId -> presne uiMapID zony (pro prime otevreni konkretni oblasti, ne jen kontinentu!)
+-- Mapovani zoneId -> presne uiMapID zony (pro prime otevreni konkretni oblasti, ne jen kontinentu!)
 local ZONE_UIMAP_IDS = {
     ["alliance-start"]          = 1429, -- Elwynn Forest
     ["horde-start"]             = 1411, -- Durotar
@@ -696,7 +696,7 @@ local function ResolveExactZoneMapID(zoneObj)
         end
     end
 
-    -- 2) Fallback na znamou Classic tabulku uiMapID
+    -- 2) Fallback na znamou tabulku uiMapID
     if ZONE_UIMAP_IDS[zoneObj.id] then
         return ZONE_UIMAP_IDS[zoneObj.id]
     end
@@ -727,7 +727,7 @@ function NS.OpenWorldMapForZone(zoneId)
         end
     end
 
-    -- 2) Klasicke 1.12 API fallback: SetMapZoom(continentIdx, zoneIdx)
+    -- 2) Fallback: SetMapZoom(continentIdx, zoneIdx)
     local continent = nil
     for _, pd in ipairs(NS.MapPins or {}) do
         if pd.zoneId == zoneId then

@@ -295,7 +295,7 @@ NS.WikiDB = {
         title = "WoW Forever (1.60.2) - Prehled custom lokaci",
         minLvl = 1, maxLvl = 60,
         faction = "Both",
-        summary = "Classic+ server (max lvl 60) s novou rasou Skyborne, rozsirenymi zonami a novymi dungeony.",
+        summary = "Server WoW Forever 1.60.2 (max lvl 60) s novou rasou Skyborne, rozsirenymi zonami a novymi dungeony.",
         highlights = "* 1-12: Zephras Isle (Skyborne start - overeno)\n* 20-30: Rozsirene Wetlands (questy 21-34 + Excavation Site 24-29 - overeno)\n* 34-42: Desolace (kratka zastavka ~5 questu, Centauri 40+ - overeno)\n* 36-44: Riverglades (doporuceno 38 + Krol'dok Stronghold 40-45 - overeno)\n* 40-45: Shen'dralas (questy od 35, elitky 40-45 - overeno)\n* 45-56: Barrow Deeps (orientacni)  |  54-60: Mount Hyjal + 60 raidy (overeno)",
         tips = "Zmackni klavesu M (World Map) - vsechny WoW Forever zony i levely uvidis primo na hernim kontinentu!",
     },

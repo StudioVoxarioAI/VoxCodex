@@ -1,8 +1,8 @@
 -- VoxCodex - MainWindow.lua (StudioVoxario)
--- v5.4: Flat Dark & Gold UI (960x620), podpora VSECH 9 class, Master-Detail Wiki,
--- interaktivni Classy & Specy, Talent Roadmap podle levelu, realne WoW itemy v Profesich,
--- pruvodce pro novacky a presne otevirani zon na WorldMapFrame (M)
--- 100% ciste ASCII a nativni WoW API (WoW Forever 1.60.1 / 1.60.2)
+-- v6.0 (WoW Forever 1.60.2): Flat Dark & Gold UI (960x620), podpora VSECH 9 class,
+-- Zive profese (naucene recepty), Dungeony & Loot (Master-Detail), tabulkovy BiS layout,
+-- zive Talenty & Staty, Master-Detail Wiki, pruvodce pro novacky a presna mapa (M)
+-- 100% ciste ASCII a nativni WoW API (WoW Forever 1.60.2)
 
 local NS = VoxCodexNS
 
@@ -10,7 +10,7 @@ local mainFrame = nil
 local minimapBtn = nil
 
 local uiState = {
-    activeTab = "advisor",      -- advisor | wiki | classes | builds | gear | professions | cheatsheet
+    activeTab = "advisor",      -- advisor | dungeons | wiki | classes | builds | gear | professions | cheatsheet
     searchText = "",
     -- Wiki Master-Detail
     wikiCat = "zones",          -- zones | gear | builds | forever
@@ -27,18 +27,19 @@ local uiState = {
     gearTier = "pre",           -- pre | bis
     -- Profese & Crafting
     selectedProfId = nil,       -- nil = automaticky prvni naucena profese postavy
-    profSubTab = "leveling",    -- leveling | profit | class
+    profSubTab = "learned",     -- learned | leveling | profit | class
     -- Modal
     modalMode = nil,            -- nil | "settings" | "about" | "guide"
 }
 
 local TABS = {
     { id = "advisor",     title = "CO TED?",          sub = "Tvuj dalsi krok",        icon = "Interface\\Icons\\INV_Misc_PocketWatch_01" },
+    { id = "dungeons",    title = "DUNGEONY & LOOT",  sub = "Bossove, dropy, levely", icon = "Interface\\Icons\\INV_Misc_Bone_Skull_02" },
     { id = "wiki",        title = "WIKI / CODEX",     sub = "Zony, Gear, Forever",    icon = "Interface\\Icons\\INV_Misc_Book_11" },
-    { id = "classes",     title = "CLASSY & SPECY",   sub = "Ikony, specy, tipy",     icon = "Interface\\Icons\\Ability_Warrior_DefensiveStance" },
-    { id = "builds",      title = "TALENTY & BUILDY", sub = "Roadmap podle levelu",   icon = "Interface\\Icons\\Spell_Nature_AstralRecal" },
-    { id = "gear",        title = "VYBAVENI (BIS)",   sub = "Pre-Raid & Checklist",   icon = "Interface\\Icons\\INV_Sword_04" },
-    { id = "professions", title = "PROFESE & CRAFT",  sub = "Skill-up, AH, tipy",     icon = "Interface\\Icons\\Trade_BlackSmithing" },
+    { id = "classes",     title = "CLASSY & SPECY",   sub = "Zive staty, specy, tipy",icon = "Interface\\Icons\\Ability_Warrior_DefensiveStance" },
+    { id = "builds",      title = "TALENTY & BUILDY", sub = "Zive talenty & Roadmap", icon = "Interface\\Icons\\Spell_Nature_AstralRecal" },
+    { id = "gear",        title = "VYBAVENI (BIS)",   sub = "Prehled po slotech",     icon = "Interface\\Icons\\INV_Sword_04" },
+    { id = "professions", title = "PROFESE & CRAFT",  sub = "Zive recepty, AH, navod",icon = "Interface\\Icons\\Trade_BlackSmithing" },
     { id = "cheatsheet",  title = "TAHAK PRO HRANI",  sub = "Staty, rotace, buffy",   icon = "Interface\\Icons\\INV_Misc_Book_09" },
 }
 
@@ -1433,10 +1434,28 @@ local function RefreshClassesPanel()
     end
 
     local isMyClass = (cls.id == p.class)
-    local myTag = isMyClass and "  |cff34d399[TVOJE CLASSA]|r" or ""
+    local myTag = isMyClass and "  |cff34d399[TVOJE POSTAVA - ZIVE]|r" or ""
     cf.cbTitle:SetText("|cff" .. clsCol .. string.upper(cls.name) .. "|r  |cff8c8270(" .. cls.nameCs .. ")|r" .. myTag)
     cf.cbBadge:SetText("|cffe5c158" .. cls.roles .. "|r   |cff8c8270*|r   |cffe8e2d5" .. cls.armor .. "|r   |cff8c8270*|r   " .. cls.difficulty)
-    cf.cbSummary:SetText("|cffb5aa97" .. cls.summary .. "|r")
+
+    if isMyClass and not p.isPreview and NS.GetLiveTalentSummary and NS.GetLivePlayerStats then
+        local tal = NS.GetLiveTalentSummary()
+        local st = NS.GetLivePlayerStats()
+        local unspStr = (tal.unspent > 0) and (" |cfffbbf24(+" .. tostring(tal.unspent) .. " volne!)|r") or ""
+        local statBrief = "HP " .. tostring(st.hp) .. " | Armor " .. tostring(st.armor)
+        if cls.id == "MAGE" or cls.id == "WARLOCK" or cls.id == "PRIEST" then
+            statBrief = statBrief .. " | Int " .. tostring(st.intel) .. " | SP " .. tostring(st.sp) .. " | Heal " .. tostring(st.heal)
+        elseif cls.id == "HUNTER" or cls.id == "ROGUE" then
+            statBrief = statBrief .. " | Agi " .. tostring(st.agi) .. " | AP " .. tostring(st.ap) .. " | Crit " .. string.format("%.1f%%", st.crit)
+        elseif cls.id == "WARRIOR" then
+            statBrief = statBrief .. " | Str " .. tostring(st.str) .. " | AP " .. tostring(st.ap) .. " | Crit " .. string.format("%.1f%%", st.crit) .. " | Hit " .. tostring(st.hit) .. "%"
+        else
+            statBrief = statBrief .. " | Str " .. tostring(st.str) .. " | Int " .. tostring(st.intel) .. " | AP " .. tostring(st.ap) .. " | Heal " .. tostring(st.heal)
+        end
+        cf.cbSummary:SetText("|cff34d399Zive Talenty:|r |cffe8e2d5" .. tal.splitText .. "|r" .. unspStr .. "   |cff8c8270*|r   |cffe5c158" .. statBrief .. "|r")
+    else
+        cf.cbSummary:SetText("|cffb5aa97" .. cls.summary .. "|r")
+    end
 
     local specs = cls.specs or {}
     local activeSpec = nil
@@ -1544,9 +1563,18 @@ local function RenderBuildsTab()
     if not modeData then return end
     local entries = {}
 
+    local liveTal = (not p.isPreview and NS.GetLiveTalentSummary) and NS.GetLiveTalentSummary() or nil
+    local liveTalText = ""
+    if liveTal then
+        liveTalText = "Zive rozdane talenty: |cff34d399" .. liveTal.splitText .. "|r (utraceno " .. tostring(liveTal.totalSpent) .. ")"
+        if liveTal.unspent > 0 then
+            liveTalText = liveTalText .. " | |cfffbbf24MAS " .. tostring(liveTal.unspent) .. " VOLNYCH BODU (stiskni N)!|r"
+        end
+    end
+
     local progressHint = (p.level < 10)
         and "Prvni talent bod ziskas na levelu 10 (klavesa N) - nize vidis tvuj presny prvni cil."
-        or ("Jak to cist: Zelene [OK] uz mas mit hotove. Zlaty radek >> DALSI KROK << je talent, kam ted dej dalsi bod! (Lvl " .. p.level .. ", bodu: " .. tostring(math.max(0, p.level - 9)) .. "/51)")
+        or ((liveTalText ~= "" and (liveTalText .. "  *  ") or "") .. "Zelene [OK] = hotovo, zlaty radek >> DALSI KROK << = kam dat dalsi bod.")
 
     table.insert(entries, {
         isHeader = true,
@@ -1570,8 +1598,10 @@ local function RenderBuildsTab()
 
     for idx, step in ipairs(modeData.roadmap or {}) do
         local treeInfo = TREE_COLORS[step.tree] or { hex = "e5c158", rgb = { 0.83, 0.69, 0.22 } }
-        local isDone = (p.level > step.lvlTo)
-        local isCurrent = (idx == nextStepIdx)
+        local liveMatch = liveTal and liveTal.learnedTalents and liveTal.learnedTalents[string.lower(step.name or "")]
+        local isLiveLearned = (liveMatch and liveMatch.maxRank > 0 and liveMatch.rank >= liveMatch.maxRank)
+        local isDone = isLiveLearned or (p.level > step.lvlTo)
+        local isCurrent = (idx == nextStepIdx) and (not isLiveLearned)
 
         local lvlRange = (step.lvlFrom == step.lvlTo)
             and ("Lvl " .. step.lvlFrom)
@@ -1584,8 +1614,17 @@ local function RenderBuildsTab()
         local rowAlpha = 1.0
         local iconBorder = NS.THEME.borderGoldSoft
 
-        if isCurrent then
-            badgeStr = "|cffe5c158>> DALSI KROK <<|r"
+        if isLiveLearned then
+            badgeStr = "|cff34d399[NAUCENO " .. tostring(liveMatch.rank) .. "/" .. tostring(liveMatch.maxRank) .. "]|r"
+            cardBg = NS.THEME.bgInset
+            cardBr = NS.THEME.borderTeal
+            accentRgb = { 0.20, 0.83, 0.60 }
+            rowAlpha = 0.72
+            iconBorder = NS.THEME.borderTeal
+        elseif isCurrent then
+            badgeStr = (liveMatch and liveMatch.rank > 0)
+                and ("|cffe5c158>> DALSI (" .. tostring(liveMatch.rank) .. "/" .. tostring(liveMatch.maxRank) .. ") <<|r")
+                or "|cffe5c158>> DALSI KROK <<|r"
             cardBg = NS.THEME.bgActiveTab
             cardBr = NS.THEME.borderGold
             accentRgb = { 0.83, 0.69, 0.22 }
@@ -1619,80 +1658,12 @@ local function RenderBuildsTab()
 end
 
 -- =========================================================================
--- 5. VYBAVENI (BIS CHECKLIST) + 6. TAHAK + GLOBALNI VYHLEDAVANI
+-- 5. VYBAVENI (BIS TABULKA -> BisView.lua)
 -- =========================================================================
 local function RenderGearTab()
-    SetSubFilters({
-        { id = "pre", label = "Pre-Raid BiS (Lvl 60)", width = 166 },
-        { id = "bis", label = "Endgame Raid BiS",      width = 148 },
-    }, uiState.gearTier, function(id)
-        uiState.gearTier = id
-        NS.RefreshMainWindow()
-    end)
-
-    local p = NS.GetDisplayPlayer()
-    local build, isExact = NS.GetActiveBuild(p.class)
-    local entries = {}
-
-    local checkedTotal = 0
-    for _, g in ipairs(build.gear) do
-        local isDone = NS.IsGearChecked(build.id, uiState.gearTier, g, p)
-        if isDone then checkedTotal = checkedTotal + 1 end
+    if NS.RenderBisTab then
+        NS.RenderBisTab(SetSubFilters)
     end
-
-    local subHint = (p.level < 50)
-        and ("Pozn. pro novacky: Toto je cilove vybaveni na Lvl 60. Tvoje aktualni leveling upgrady pro Lvl " .. p.level .. " najdes na uvodni zalozce CO TED?.")
-        or "Itemy nasazene na postave se automaticky zvyrazni zelene [NASAZENO]. Kliknutim muzes item odskrtnout rucne."
-
-    table.insert(entries, {
-        isHeader = true,
-        title = "|cffe5c158" .. (uiState.gearTier == "pre" and "PRE-RAID BIS CHECKLIST" or "ENDGAME RAID BIS") .. " - " .. build.title .. "|r",
-        badge = "|cff34d399" .. checkedTotal .. " / " .. #build.gear .. " splneno|r",
-        body = "Najed mysi na jakykoli item pro pravy WoW tooltip (staty a popis). Kliknutim si polozku odskrtnes.",
-        sub = subHint,
-    })
-
-    for _, g in ipairs(build.gear) do
-        local target = (uiState.gearTier == "bis") and g.bis or g.pre
-        local isDone, isEquipped = NS.IsGearChecked(build.id, uiState.gearTier, g, p)
-        local eq = p.gear and p.gear[g.slot] or nil
-        local rCol = NS.RARITY_COLORS[target.rarity] or "ffffff"
-
-        local badgeStr = "|cff8c8270[ ] Zbyva|r"
-        local accent = nil
-        local bg = NS.THEME.bgCard
-        local br = NS.THEME.borderCard
-        if isEquipped then
-            badgeStr = "|cff34d399[NASAZENO]|r"
-            accent = { 0.20, 0.83, 0.60 }
-            bg = { 0.043, 0.115, 0.088, 0.96 }
-            br = NS.THEME.borderTeal
-        elseif isDone then
-            badgeStr = "|cffe5c158[OK] Rucne|r"
-            accent = { 0.83, 0.69, 0.22 }
-            bg = NS.THEME.bgActiveTab
-            br = NS.THEME.borderGoldSoft
-        end
-
-        local curStr = eq and (" | Nyni nosis: |cffe8e2d5" .. eq.name .. "|r") or ""
-        table.insert(entries, {
-            bg = bg,
-            br = br,
-            accent = accent,
-            title = "|cff8c8270[" .. g.slotCs .. "]|r  |cff" .. rCol .. target.name .. "|r",
-            badge = badgeStr,
-            body = "|cffe5c158Kde pada:|r |cffe8e2d5" .. target.src .. "|r" .. curStr,
-            itemId = target.id,
-            tooltipTitle = target.name,
-            tooltipExtra = "Zdroj: " .. target.src .. "\nKlikni pro odskrtnuti v checklistu.",
-            onClick = function()
-                NS.ToggleGearCheck(build.id, uiState.gearTier, g.slot)
-                NS.RefreshAllUI()
-            end,
-        })
-    end
-
-    RenderFlatRows(entries)
 end
 
 -- =========================================================================
@@ -1951,9 +1922,10 @@ end
 
 local function RenderProfessionsTab()
     SetSubFilters({
-        { id = "leveling", label = "Nejlepsi na Leveling (1-300)", width = 186 },
-        { id = "profit",   label = "Vydelek & AH",                 width = 114 },
-        { id = "class",    label = "Tipy pro mou classu",          width = 144 },
+        { id = "learned",  label = "Co umim vyrobit (Zive)", width = 166 },
+        { id = "leveling", label = "Navod Leveling (1-300)", width = 164 },
+        { id = "profit",   label = "Vydelek & AH",           width = 108 },
+        { id = "class",    label = "Tipy pro classu",        width = 122 },
     }, uiState.profSubTab, function(id)
         uiState.profSubTab = id
         NS.RefreshMainWindow()
@@ -2024,7 +1996,89 @@ local function RenderProfessionsTab()
     local entries = {}
     local p = NS.GetDisplayPlayer()
 
-    if uiState.profSubTab == "leveling" then
+    if uiState.profSubTab == "learned" then
+        local saved = NS.GetSavedLearnedRecipes and NS.GetSavedLearnedRecipes(activeProfId) or nil
+        local recList = (saved and type(saved.recipes) == "table") and saved.recipes or {}
+
+        if #recList == 0 then
+            table.insert(entries, {
+                bg = NS.THEME.bgActiveTab,
+                br = NS.THEME.borderGold,
+                accent = { 0.83, 0.69, 0.22 },
+                title = "|cffe5c158ZATIM NENACTENO: OTEVRI OKNO PROFESE VE HRE|r",
+                badge = "|cfffbbf24Ceka na otevreni|r",
+                body = "|cffe8e2d5Otevri okno profese |cfffff0b3" .. pData.name .. "|r ve hre (Spellbook -> " .. pData.name .. "). VoxCodex okamzite zive nacte vsechny tvoje realne naucene recepty, dostupnost surovin a ulozi je do SavedVariables.|r",
+                sub = "|cff8c8270Obecny navod 1-300 najdes vedle v zalozce 'Navod Leveling (1-300)'.|r",
+            })
+        else
+            table.insert(entries, {
+                bg = { 0.043, 0.125, 0.095, 0.96 },
+                br = NS.THEME.borderTeal,
+                accent = { 0.20, 0.83, 0.60 },
+                title = "|cff34d399TVOJE REALNE NAUCENE RECEPTY (" .. tostring(#recList) .. ")|r",
+                badge = "|cff8c8270" .. (NS.FormatPriceAge and NS.FormatPriceAge(saved.updatedAt) or "") .. "|r",
+                body = "|cffe8e2d5Serazeno dle zive obtiznosti ze hry (Oranzova -> Zluta -> Zelena -> Seda) a poctu kusu k okamzite vyrobe. Najed pro plny WoW tooltip a ceny z PriceService.|r",
+            })
+
+            local sorted = {}
+            for idx, r in ipairs(recList) do
+                local dm = NS.GetRecipeDifficultyMeta and NS.GetRecipeDifficultyMeta(r.skillType) or { order = 4, short = "SEDA", hex = "9c9280", label = "Seda" }
+                table.insert(sorted, { origIdx = idx, rec = r, dm = dm })
+            end
+            table.sort(sorted, function(a, b)
+                if a.dm.order ~= b.dm.order then return a.dm.order < b.dm.order end
+                local avA = tonumber(a.rec.numAvailable) or 0
+                local avB = tonumber(b.rec.numAvailable) or 0
+                if (avA > 0) ~= (avB > 0) then return avA > avB end
+                return a.origIdx < b.origIdx
+            end)
+
+            for _, x in ipairs(sorted) do
+                local r = x.rec
+                local dm = x.dm
+                local ev = NS.EvaluateLearnedRecipe and NS.EvaluateLearnedRecipe(r) or nil
+                local avail = tonumber(r.numAvailable) or 0
+
+                local availBadge = (avail > 0)
+                    and ("|cff34d399Muzes vyrobit: " .. tostring(avail) .. " ks|r")
+                    or "|cff8c8270Chybi mat (0 ks)|r"
+
+                local priceInfoLine = ""
+                if ev and ev.profit ~= nil then
+                    local pCol = (ev.profit >= 0) and "34d399" or "ef4444"
+                    priceInfoLine = "|cff" .. pCol .. "Zisk AH: " .. NS.FormatMoney(ev.profit, true) .. "|r  |cff8c8270(Prodej: " .. NS.FormatMoney(ev.netSell) .. " / Mat: " .. NS.FormatMoney(ev.matCost) .. ")|r"
+                elseif ev and ev.ahPrice and ev.ahPrice > 0 then
+                    priceInfoLine = "|cffe5c158AH (" .. tostring(ev.ahSrcLabel or "AH") .. "):|r " .. NS.FormatMoney(ev.ahPrice)
+                elseif ev and ev.vendorSell and ev.vendorSell > 0 then
+                    priceInfoLine = "|cff8c8270AH: nenaskenovano|r   |cff8c8270*|r   |cffe5c158Vendor:|r " .. NS.FormatMoney(ev.vendorSell)
+                else
+                    priceInfoLine = "|cff8c8270AH: nenaskenovano (Otevri aukci nebo pouzij Auctionator pro realne ceny)|r"
+                end
+
+                local accRgb = { 0.55, 0.51, 0.44 }
+                if r.skillType == "optimal" then accRgb = { 1.0, 0.50, 0.25 }
+                elseif r.skillType == "medium" then accRgb = { 1.0, 0.90, 0.15 }
+                elseif r.skillType == "easy" then accRgb = { 0.25, 0.78, 0.35 }
+                end
+
+                table.insert(entries, {
+                    bg = (avail > 0) and { 0.043, 0.115, 0.088, 0.96 } or NS.THEME.bgCard,
+                    br = (avail > 0) and NS.THEME.borderTeal or NS.THEME.borderCard,
+                    accent = accRgb,
+                    alpha = (r.skillType == "trivial" and avail == 0) and 0.72 or 1.0,
+                    itemId = r.itemId,
+                    icon = pData.icon,
+                    tooltipTitle = r.name,
+                    tooltipBody = "Obtiznost: " .. dm.label .. " | Muzes vyrobit: " .. tostring(avail) .. " ks",
+                    tooltipExtra = r.itemId and "Shift-klik: vlozit item do chatu" or nil,
+                    title = "|cff" .. dm.hex .. "[" .. dm.short .. "]|r  |cffe8e2d5" .. r.name .. "|r",
+                    badge = availBadge,
+                    body = priceInfoLine,
+                    sub = (ev and ev.matSummary and ev.matSummary ~= "") and ("|cff8c8270Suroviny: " .. ev.matSummary .. "|r") or "",
+                })
+            end
+        end
+    elseif uiState.profSubTab == "leveling" then
         table.insert(entries, {
             bg = NS.THEME.bgInset,
             br = NS.THEME.borderGoldSoft,
@@ -2428,6 +2482,33 @@ local function RenderGlobalSearch(query)
         end
     end
 
+    -- 7. Dungeony & Bossove
+    for _, d in ipairs(NS.DungeonsDB or {}) do
+        local hay = string.lower(d.name .. " " .. d.zone)
+        for _, b in ipairs(d.bosses or {}) do
+            hay = hay .. " " .. string.lower(b.name)
+            for _, it in ipairs(b.loot or {}) do
+                hay = hay .. " " .. string.lower(it.name)
+            end
+        end
+        if string.find(hay, needle, 1, true) then
+            table.insert(entries, {
+                icon = "Interface\\Icons\\INV_Misc_Bone_Skull_02",
+                accent = { 0.64, 0.21, 0.93 },
+                title = "|cffe5c158[Dungeon]|r " .. d.name .. " (Lvl " .. d.minLvl .. "-" .. d.maxLvl .. ")",
+                badge = "|cff34d399" .. d.zone .. "|r",
+                body = "|cffe8e2d5Klikni pro zobrazeni vsech bossu a realneho lootu v kategorii Dungeony & Loot.|r",
+                onClick = function()
+                    mainFrame.searchBox:SetText("")
+                    uiState.searchText = ""
+                    if NS.SelectDungeonById then NS.SelectDungeonById(d.id) end
+                    uiState.activeTab = "dungeons"
+                    NS.RefreshMainWindow()
+                end,
+            })
+        end
+    end
+
     RenderFlatRows(entries)
 end
 
@@ -2470,23 +2551,39 @@ local function BuildModalOverlay(parent)
     ov.body = body
 
     local btnGroup = CreateFrame("Frame", nil, box)
-    btnGroup:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 18, 16)
-    btnGroup:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -18, 16)
-    btnGroup:SetHeight(110)
+    btnGroup:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 18, 14)
+    btnGroup:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -18, 14)
+    btnGroup:SetHeight(144)
     ov.btnGroup = btnGroup
 
     local b1 = CreateFlatButton(btnGroup, nil, 204, 26, "Zobrazit / Skryt Mini-HUD", function()
         if NS.ToggleHUD then NS.ToggleHUD() end
+        NS.OpenModal("settings")
     end)
     b1:SetPoint("TOPLEFT", btnGroup, "TOPLEFT", 0, 0)
+    ov.hudToggleBtn = b1
 
     local b2 = CreateFlatButton(btnGroup, nil, 204, 26, "Zamknout / Odemknout HUD", function()
         local s = NS.EnsureDB()
         s.locked = not s.locked
         if NS.UpdateHUD then NS.UpdateHUD() end
         NS.Print("Mini-HUD je nyni " .. (s.locked and "ZAMCEN." or "ODEMCEN."))
+        NS.OpenModal("settings")
     end)
     b2:SetPoint("TOPRIGHT", btnGroup, "TOPRIGHT", 0, 0)
+
+    local bZone = CreateFlatButton(btnGroup, nil, 420, 26, "[x] Zobrazovat upozorneni na nevhodnou zonu", function()
+        local s = NS.EnsureDB()
+        s.showWrongZoneWarning = not s.showWrongZoneWarning
+        if not s.showWrongZoneWarning and NS.HideAdvisorBanner then
+            NS.HideAdvisorBanner()
+        end
+        if NS.UpdateHUD then NS.UpdateHUD() end
+        NS.Print("Upozorneni na nevhodnou zonu: " .. (s.showWrongZoneWarning and "|cff34d399ZAPNUTY|r" or "|cffef4444VYPNUTY|r"))
+        NS.OpenModal("settings")
+    end)
+    bZone:SetPoint("TOPLEFT", b1, "BOTTOMLEFT", 0, -8)
+    ov.zoneWarnToggleBtn = bZone
 
     local b3 = CreateFlatButton(btnGroup, nil, 204, 26, "Smart Advisor: ZAP", function()
         local s = NS.EnsureDB()
@@ -2494,7 +2591,7 @@ local function BuildModalOverlay(parent)
         NS.Print("Smart Advisor: " .. (s.advisorEnabled and "|cff34d399ZAPNUTY|r" or "|cffef4444VYPNUTY|r"))
         NS.OpenModal("settings")
     end)
-    b3:SetPoint("TOPLEFT", b1, "BOTTOMLEFT", 0, -8)
+    b3:SetPoint("TOPLEFT", bZone, "BOTTOMLEFT", 0, -8)
     ov.advisorToggleBtn = b3
 
     local b4 = CreateFlatButton(btnGroup, nil, 204, 26, "Overlay na mape (M): ZAP", function()
@@ -2504,7 +2601,7 @@ local function BuildModalOverlay(parent)
         NS.Print("Popisky zon na WorldMapFrame (M): " .. (s.worldMapPins and "|cff34d399ZAPNUTY|r" or "|cffef4444VYPNUTY|r"))
         NS.OpenModal("settings")
     end)
-    b4:SetPoint("TOPRIGHT", b2, "BOTTOMRIGHT", 0, -8)
+    b4:SetPoint("TOPRIGHT", bZone, "BOTTOMRIGHT", 0, -8)
     ov.wmToggleBtn = b4
 
     local b5 = CreateFlatButton(btnGroup, nil, 204, 26, "Reset pozice oken", function()
@@ -2564,15 +2661,25 @@ function NS.OpenModal(mode)
         if ov.guideOkBtn then ov.guideOkBtn:Show() end
     elseif mode == "settings" then
         ov.box:SetWidth(456)
-        ov.box:SetHeight(324)
+        ov.box:SetHeight(356)
         ov.body:SetWidth(420)
-        ov.title:SetText("|cffe5c158NASTAVENI VOXCODEX|r")
+        ov.title:SetText("|cffe5c158NASTAVENI VOXCODEX (WOW FOREVER 1.60.2)|r")
         ov.body:SetText(
-            "|cffe8e2d5Data postavy se ctou zive primo z WoW API a ukladaji do VoxCodexDB.\n\n"
-                .. "|cffe5c158Smart Advisor:|r " .. (s.advisorEnabled and "|cff34d399ZAPNUTY|r (tipy u vendora, v tooltipu, pri level-upu)" or "|cffef4444VYPNUTY|r") .. "\n"
-                .. "|cffe5c158Overlay na herni mape (M):|r " .. (s.worldMapPins and "|cff34d399ZAPNUTY|r (barevne levely zon na WorldMapFrame)" or "|cffef4444VYPNUTY|r") .. "\n\n"
-                .. "|cffe5c158Prikazy v chatu:|r /vcx  *  /vcx hud  *  /vcx map  *  /vcx prof  *  /vcx scan|r"
+            "|cffe8e2d5Nastaveni se uklada okamzite do VoxCodexDB a plati i po /reload.\n\n"
+                .. "|cffe5c158Mini-HUD:|r " .. (s.hudVisible and "|cff34d399ZOBRAZEN|r" or "|cff8c8270SKRYTY|r") .. "   |cff8c8270*|r   |cffe5c158Nevhodna zona:|r " .. (s.showWrongZoneWarning and "|cff34d399ZAP|r" or "|cffef4444VYP|r") .. "\n"
+                .. "|cffe5c158Smart Advisor:|r " .. (s.advisorEnabled and "|cff34d399ZAP|r" or "|cffef4444VYP|r") .. "   |cff8c8270*|r   |cffe5c158Mapa (M) Overlay:|r " .. (s.worldMapPins and "|cff34d399ZAP|r" or "|cffef4444VYP|r") .. "\n\n"
+                .. "|cffe5c158Prikazy:|r /vcx  *  /vcx hud  *  /vcx map  *  /vcx prof  *  /vcx scan|r"
         )
+        if ov.hudToggleBtn then
+            ov.hudToggleBtn.labelText:SetText(s.hudVisible and "Mini-HUD: |cff34d399ZOBRAZEN|r" or "Mini-HUD: |cff8c8270SKRYTY|r")
+        end
+        if ov.zoneWarnToggleBtn then
+            ov.zoneWarnToggleBtn.labelText:SetText(
+                s.showWrongZoneWarning
+                    and "|cff34d399[x]|r Zobrazovat upozorneni na nevhodnou zonu"
+                    or "|cff8c8270[ ]|r Zobrazovat upozorneni na nevhodnou zonu"
+            )
+        end
         if ov.advisorToggleBtn then
             ov.advisorToggleBtn.labelText:SetText(s.advisorEnabled and "|cff34d399Smart Advisor: ZAP|r" or "|cffef4444Smart Advisor: VYP|r")
         end
@@ -2705,8 +2812,8 @@ function NS.InitMainWindow()
     for i, tab in ipairs(TABS) do
         local tb = CreateFrame("Button", nil, sidebar, NS.BACKDROP_TEMPLATE)
         tb:SetWidth(186)
-        tb:SetHeight(38)
-        tb:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 12, -28 - (i - 1) * 42)
+        tb:SetHeight(35)
+        tb:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 12, -26 - (i - 1) * 39)
         NS.ApplyFlatBackdrop(tb, NS.THEME.bgCard, NS.THEME.borderInset)
 
         local icoBox = CreateFrame("Frame", nil, tb, NS.BACKDROP_TEMPLATE)
@@ -2760,7 +2867,7 @@ function NS.InitMainWindow()
             NS.OpenWorldMapContinent(nil)
         end
     end, "gold")
-    openWorldMapBtn:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 12, -326)
+    openWorldMapBtn:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 12, -346)
 
     -- Spodni box v sidebaru: AKTIVNI POSTAVA (Ziva data vs. Nahled 1-60)
     local charBox = CreateFrame("Frame", nil, sidebar, NS.BACKDROP_TEMPLATE)
@@ -2897,6 +3004,10 @@ function NS.InitMainWindow()
     -- A) Dashboard "Co ted?"
     f.dashboardFrame = BuildAdvisorDashboard(bodyContainer)
 
+    -- A2) Dungeony & Loot (Master-Detail -> DungeonsView.lua)
+    f.dungeonsFrame = NS.BuildDungeonsPanel and NS.BuildDungeonsPanel(bodyContainer, ShowItemOrCustomTooltip) or CreateFrame("Frame", nil, bodyContainer)
+    f.dungeonsFrame:Hide()
+
     -- B) Master-Detail Wiki
     f.wikiFrame = BuildWikiMasterDetail(bodyContainer)
     f.wikiFrame:Hide()
@@ -2904,6 +3015,10 @@ function NS.InitMainWindow()
     -- C) Interaktivni Classy & Specy
     f.classesFrame = BuildClassesPanel(bodyContainer)
     f.classesFrame:Hide()
+
+    -- C1) Prepracovany tabulkovy BiS layout (-> BisView.lua)
+    f.bisFrame = NS.BuildBisPanel and NS.BuildBisPanel(bodyContainer, ShowItemOrCustomTooltip) or CreateFrame("Frame", nil, bodyContainer)
+    f.bisFrame:Hide()
 
     -- C2) Profese & Crafting
     f.profFrame = BuildProfessionsPanel(bodyContainer)
@@ -2934,11 +3049,12 @@ end
 -- =========================================================================
 local TAB_TITLES = {
     advisor     = "RADCE 'CO TED?'  *  PREHLED DALSIHO KROKU",
+    dungeons    = "DUNGEONY & LOOT  *  BOSSOVE A REALNE DROPY (WOW FOREVER)",
     wiki        = "WIKI / CODEX  *  PRUVODCE ZONAMI, GEAREM & FOREVER",
-    classes     = "CLASSY & SPECY  *  INTERAKTIVNI PRUVODCE",
-    builds      = "TALENTY & BUILDY  *  ROADMAP PODLE LEVELU",
-    gear        = "VYBAVENI (BIS)  *  PRE-RAID & RAID CHECKLIST",
-    professions = "PROFESE & CRAFTING  *  SKILL-UP, VYDELEK & TIPY",
+    classes     = "CLASSY & SPECY  *  ZIVE STATY & PRUVODCE",
+    builds      = "TALENTY & BUILDY  *  ZIVE TALENTY & ROADMAP",
+    gear        = "VYBAVENI (BIS)  *  TABULKOVY PREHLED PO SLOTECH",
+    professions = "PROFESE & CRAFTING  *  ZIVE NAUCENE RECEPTY, AH & NAVOD",
     cheatsheet  = "TAHAK PRO HRANI  *  STATY, ROTACE & ENCHANTY",
 }
 
@@ -2985,13 +3101,21 @@ function NS.RefreshMainWindow()
 
     -- Skryj vsechny panely pred vyberem aktivniho
     mainFrame.dashboardFrame:Hide()
+    if mainFrame.dungeonsFrame then mainFrame.dungeonsFrame:Hide() end
     mainFrame.wikiFrame:Hide()
     mainFrame.classesFrame:Hide()
+    if mainFrame.bisFrame then mainFrame.bisFrame:Hide() end
     mainFrame.profFrame:Hide()
     mainFrame.scrollFrame:Hide()
 
     local hasSearch = (uiState.searchText and uiState.searchText ~= "")
-    local usesFilterRow = (not hasSearch) and (uiState.activeTab == "wiki" or uiState.activeTab == "builds" or uiState.activeTab == "gear" or uiState.activeTab == "professions")
+    local usesFilterRow = (not hasSearch) and (
+        uiState.activeTab == "dungeons"
+        or uiState.activeTab == "wiki"
+        or uiState.activeTab == "builds"
+        or uiState.activeTab == "gear"
+        or uiState.activeTab == "professions"
+    )
 
     -- Dynamicky ukotvi obsah pod Row 2 (pokud ma zalozka filtry) nebo primo pod Row 1
     mainFrame.bodyContainer:ClearAllPoints()
@@ -3015,6 +3139,9 @@ function NS.RefreshMainWindow()
     if uiState.activeTab == "advisor" then
         mainFrame.dashboardFrame:Show()
         RefreshAdvisorDashboard()
+    elseif uiState.activeTab == "dungeons" then
+        mainFrame.dungeonsFrame:Show()
+        if NS.RenderDungeonsTab then NS.RenderDungeonsTab(SetSubFilters) end
     elseif uiState.activeTab == "wiki" then
         mainFrame.wikiFrame:Show()
         RenderWikiTab()
@@ -3025,7 +3152,7 @@ function NS.RefreshMainWindow()
         mainFrame.scrollFrame:Show()
         RenderBuildsTab()
     elseif uiState.activeTab == "gear" then
-        mainFrame.scrollFrame:Show()
+        mainFrame.bisFrame:Show()
         RenderGearTab()
     elseif uiState.activeTab == "professions" then
         mainFrame.profFrame:Show()

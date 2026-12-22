@@ -1,6 +1,6 @@
 -- VoxCodex - Data\ClassBuilds.lua (StudioVoxario)
 -- Kompletni buildy, Talent Roadmapy (10-60), Leveling upgrady (1-50), BiS Gear (60)
--- a Tahaky pro VSECHNY tridy Classic / WoW Forever (1.60.1 / 1.60.2)
+-- a Tahaky pro VSECHNY tridy WoW Forever (1.60.2)
 -- 100% ciste ASCII
 
 VoxCodexNS = VoxCodexNS or {}
@@ -33,7 +33,7 @@ end
 -- =========================================================================
 NS.Data.Builds["PALADIN"] = {
     id = "paladin",
-    title = "Paladin (Classic 60)",
+    title = "Paladin (WoW Forever)",
     defaultLevelingMode = "ret_lvl",
     defaultEndgameMode = "holy_60",
     modeOrder = {
@@ -153,7 +153,7 @@ NS.Data.Builds["PALADIN"] = {
 -- =========================================================================
 NS.Data.Builds["HUNTER"] = {
     id = "hunter",
-    title = "Hunter (Classic 60)",
+    title = "Hunter (WoW Forever)",
     defaultLevelingMode = "bm_lvl",
     defaultEndgameMode = "mm_60",
     modeOrder = {
@@ -260,7 +260,7 @@ NS.Data.Builds["HUNTER"] = {
 -- =========================================================================
 NS.Data.Builds["ROGUE"] = {
     id = "rogue",
-    title = "Rogue (Classic 60)",
+    title = "Rogue (WoW Forever)",
     defaultLevelingMode = "combat_lvl",
     defaultEndgameMode = "combat_60",
     modeOrder = {
@@ -376,7 +376,7 @@ NS.Data.Builds["ROGUE"] = {
 -- =========================================================================
 NS.Data.Builds["PRIEST"] = {
     id = "priest",
-    title = "Priest (Classic 60)",
+    title = "Priest (WoW Forever)",
     defaultLevelingMode = "wand_lvl",
     defaultEndgameMode = "holy_60",
     modeOrder = {
@@ -487,7 +487,7 @@ NS.Data.Builds["PRIEST"] = {
 -- =========================================================================
 NS.Data.Builds["SHAMAN"] = {
     id = "shaman",
-    title = "Shaman (Classic 60)",
+    title = "Shaman (WoW Forever)",
     defaultLevelingMode = "enh_lvl",
     defaultEndgameMode = "resto_60",
     modeOrder = {
@@ -588,7 +588,7 @@ NS.Data.Builds["SHAMAN"] = {
 -- =========================================================================
 NS.Data.Builds["MAGE"] = {
     id = "mage",
-    title = "Mage (Classic 60)",
+    title = "Mage (WoW Forever)",
     defaultLevelingMode = "frost_lvl",
     defaultEndgameMode = "frost_60",
     modeOrder = {
@@ -699,7 +699,7 @@ NS.Data.Builds["MAGE"] = {
 -- =========================================================================
 NS.Data.Builds["WARLOCK"] = {
     id = "warlock",
-    title = "Warlock (Classic 60)",
+    title = "Warlock (WoW Forever)",
     defaultLevelingMode = "aff_lvl",
     defaultEndgameMode = "ds_ruin",
     modeOrder = {
@@ -809,7 +809,7 @@ NS.Data.Builds["WARLOCK"] = {
 -- =========================================================================
 NS.Data.Builds["DRUID"] = {
     id = "druid",
-    title = "Druid (Classic 60)",
+    title = "Druid (WoW Forever)",
     defaultLevelingMode = "feral_lvl",
     defaultEndgameMode = "resto_60",
     modeOrder = {
@@ -820,7 +820,7 @@ NS.Data.Builds["DRUID"] = {
     },
     levelingUpgrades = {
         { minLvl = 1,  maxLvl = 19, slotCs = "Hul",       id = 6505,  name = "Crescent Staff / Staff of Westfall", src = "Wailing Caverns quest / The Deadmines quest", reason = "Vysoky Spirit & Stamina pred odemcenim Cat Form na lvl 20!" },
-        { minLvl = 20, maxLvl = 34, slotCs = "2H Palice", id = 9449,  name = "Manual Crowd Pummeler", src = "Gnomeregan - Crowd Pummeler 9-60 (lvl 29+)", reason = "Aktivace +50% Attack Speed (3 nabiti) = nejsilnejsi Feral zbran v celem Classicu!" },
+        { minLvl = 20, maxLvl = 34, slotCs = "2H Palice", id = 9449,  name = "Manual Crowd Pummeler", src = "Gnomeregan - Crowd Pummeler 9-60 (lvl 29+)", reason = "Aktivace +50% Attack Speed (3 nabiti) = spickova Feral zbran pro rychly DPS burst!" },
         { minLvl = 35, maxLvl = 49, slotCs = "Hlava",     id = 8345,  name = "Wolfshead Helm", src = "Tribal Leatherworking / AH (lvl 40!)", reason = "ABSOLUTE BiS helma pro Feral Cat az do konce hry (+20 Energy pri vstupu do Cat Form)!" },
         { minLvl = 50, maxLvl = 54, slotCs = "2H Zbran",  id = 943,   name = "Warden Staff / Bonecrusher", src = "World BoE (Bear BiS!) / Dire Maul quest", reason = "Warden Staff (+262 Armor) je BiS Bear Tank hul az do AQ40!" },
     },

@@ -346,7 +346,7 @@ NS.ProfessionsDB = {
             SHAMAN  = { "Hide of the Wild (Resto) nebo Dragonscale Mail gear (Enhancement)." },
         },
         recipeTips = {
-            ["devilsaur gauntlets"]  = { tag = "profit",  label = "TOP zisk + Pre-Raid BiS",   note = "Jeden z nejziskovejsich craftu v celem Classicu.", classes = { "WARRIOR", "ROGUE", "HUNTER", "DRUID" } },
+            ["devilsaur gauntlets"]  = { tag = "profit",  label = "TOP zisk + Pre-Raid BiS",   note = "Jeden z nejziskovejsich craftu pro melee postavy na WoW Forever.", classes = { "WARRIOR", "ROGUE", "HUNTER", "DRUID" } },
             ["devilsaur leggings"]   = { tag = "profit",  label = "TOP zisk + Pre-Raid BiS",   note = "S rukavicemi dava +2% Hit set bonus!", classes = { "WARRIOR", "ROGUE", "HUNTER", "DRUID" } },
             ["wolfshead helm"]       = { tag = "class",   label = "ABSOLUTE BiS pro Feral",    note = "+20 Energy pri vstupu do Cat Form - BiS po celou hru pro Feral Druida!", classes = { "DRUID" } },
             ["hide of the wild"]     = { tag = "profit",  label = "TOP Healer BiS na AH",      note = "+42 Healing plast - kazdy healer ho kupuje na 60.", classes = { "PRIEST", "PALADIN", "SHAMAN", "DRUID" } },

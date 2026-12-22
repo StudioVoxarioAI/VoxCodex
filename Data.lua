@@ -5,7 +5,7 @@
 VoxCodexNS = VoxCodexNS or {}
 local NS = VoxCodexNS
 
-NS.VERSION = "5.5"
+NS.VERSION = "6.0"
 NS.MAX_LEVEL = 60
 
 NS.CLASS_COLORS = {
@@ -137,7 +137,7 @@ NS.Data.Milestones = {
 }
 
 -- =========================================================================
--- 3. CLASSY & SPECY (9 Classic class x 3 specy s plusy/minusy, staty a tipy)
+-- 3. CLASSY & SPECY (9 WoW Forever class x 3 specy s plusy/minusy, staty a tipy)
 -- =========================================================================
 NS.Data.Classes = {
     {
@@ -213,7 +213,7 @@ NS.Data.Classes = {
                 icon = "Interface\\Icons\\Spell_Holy_DevotionAura",
                 style = "Kral AoE tankovani dungeonu diky Consecration, Blessing of Sanctuary a Holy Shield.",
                 pros = { "Bezkonkurencni drzeni aggra na velkych skupinach mobu", "Skvely na rychle cisteni 5-man dungeonu a farmeni zlata" },
-                cons = { "Nema klasicky Taunt (v Classic 1.x) a spotrebovava hodne many", "V 40-man raidech mene casty Main Tank nez Warrior" },
+                cons = { "Vysoka spotreba many pri delsim tankovani", "Vyzaduje dobrou spravu agro a Buffu" },
                 stats = "Stamina > Intellect / Spell Power > Defense / Block",
                 tips = {
                     "Vzdy udrzuj Righteous Fury a pouzivej Consecration + Retribution Aura na skupiny.",
@@ -505,7 +505,7 @@ NS.Data.Classes = {
 NS.Data.Builds = {
     ["WARRIOR"] = {
         id = "warrior-fury",
-        title = "Warrior (Classic 60)",
+        title = "Warrior (WoW Forever)",
         modes = {
             arms_lvl = {
                 label = "2H Arms Leveling",

@@ -162,6 +162,7 @@ function NS.EnsureDB()
     if type(s.hudY) ~= "number" then s.hudY = -170 end
     if type(s.minimapAngle) ~= "number" then s.minimapAngle = 215 end
     if s.advisorEnabled == nil then s.advisorEnabled = true end
+    if s.showWrongZoneWarning == nil then s.showWrongZoneWarning = true end
     if s.worldMapPins == nil then s.worldMapPins = true end
     if s.wmShowZoneLevels == nil then s.wmShowZoneLevels = true end
     if s.wmHighlightIdeal == nil then s.wmHighlightIdeal = true end
@@ -619,6 +620,198 @@ function NS.GetActiveBuild(classId)
     return NS.Data.Builds["WARRIOR"], false
 end
 
+-- =========================================================================
+-- ZIVE TALENTY, STATY A KONTROLA ITEMU V BATOHU / NA POSTAVE (WoW Forever 1.60.2)
+-- =========================================================================
+function NS.GetLiveTalentSummary()
+    local tabs = {}
+    local learnedTalents = {}
+    local totalSpent = 0
+
+    if GetNumTalentTabs and GetTalentTabInfo then
+        local okN, numTabs = pcall(GetNumTalentTabs)
+        if okN and type(numTabs) == "number" and numTabs > 0 then
+            for t = 1, numTabs do
+                local okT, tName, tIcon, pts = pcall(GetTalentTabInfo, t)
+                -- Nektere verze API vraci (id, name, desc, icon, pts) -> zkontroluj typy bezpecne!
+                local tabName, tabIcon, tabPts = nil, nil, 0
+                if okT then
+                    if type(tName) == "string" and type(pts) == "number" then
+                        tabName, tabIcon, tabPts = tName, tIcon, pts
+                    else
+                        local _, _, n2, _, i2, p2 = pcall(GetTalentTabInfo, t)
+                        tabName = type(n2) == "string" and n2 or ("Vetev " .. tostring(t))
+                        tabIcon = i2
+                        tabPts = tonumber(p2) or tonumber(pts) or 0
+                    end
+                end
+                tabName = tabName or ("Vetev " .. tostring(t))
+                tabPts = tonumber(tabPts) or 0
+                totalSpent = totalSpent + tabPts
+                table.insert(tabs, { name = tabName, icon = tabIcon, points = tabPts })
+
+                if GetNumTalents and GetTalentInfo then
+                    local okNT, nTal = pcall(GetNumTalents, t)
+                    if okNT and type(nTal) == "number" then
+                        for i = 1, nTal do
+                            local okTI, name, _, _, _, curRank, maxRank = pcall(GetTalentInfo, t, i)
+                            if okTI and type(name) == "string" and name ~= "" then
+                                learnedTalents[string.lower(name)] = {
+                                    name = name,
+                                    rank = tonumber(curRank) or 0,
+                                    maxRank = tonumber(maxRank) or 0,
+                                    tab = tabName,
+                                }
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    local unspent = 0
+    if UnitCharacterPoints then
+        local okU, u = pcall(UnitCharacterPoints, "player")
+        if okU and type(u) == "number" and u > 0 then unspent = u end
+    end
+
+    local splitParts = {}
+    for _, tb in ipairs(tabs) do
+        table.insert(splitParts, tostring(tb.points or 0))
+    end
+    local splitText = (#splitParts > 0) and NS.SafeConcat(splitParts, " / ") or "0 / 0 / 0"
+
+    return {
+        tabs = tabs,
+        totalSpent = totalSpent,
+        unspent = unspent,
+        splitText = splitText,
+        learnedTalents = learnedTalents,
+    }
+end
+
+function NS.GetLivePlayerStats()
+    local function SafeStat(idx)
+        if not UnitStat then return 0 end
+        local ok, _, eff = pcall(UnitStat, "player", idx)
+        if ok and type(eff) == "number" then return math.floor(eff) end
+        return 0
+    end
+
+    local hp = (UnitHealthMax and UnitHealthMax("player")) or 0
+    local str = SafeStat(1)
+    local agi = SafeStat(2)
+    local sta = SafeStat(3)
+    local intel = SafeStat(4)
+    local spi = SafeStat(5)
+
+    local armor = 0
+    if UnitArmor then
+        local okA, _, effA = pcall(UnitArmor, "player")
+        if okA and type(effA) == "number" then armor = math.floor(effA) end
+    end
+
+    local ap = 0
+    if UnitAttackPower then
+        local okAP, base, pos, neg = pcall(UnitAttackPower, "player")
+        if okAP then ap = math.floor((tonumber(base) or 0) + (tonumber(pos) or 0) + (tonumber(neg) or 0)) end
+    end
+
+    local crit = 0
+    if GetCritChance then
+        local okC, c = pcall(GetCritChance)
+        if okC and type(c) == "number" then crit = c end
+    end
+
+    local sp = 0
+    if GetSpellBonusDamage then
+        local bestSp = 0
+        for school = 2, 7 do
+            local okS, val = pcall(GetSpellBonusDamage, school)
+            if okS and type(val) == "number" and val > bestSp then bestSp = val end
+        end
+        sp = math.floor(bestSp)
+    end
+
+    local heal = 0
+    if GetSpellBonusHealing then
+        local okH, val = pcall(GetSpellBonusHealing)
+        if okH and type(val) == "number" then heal = math.floor(val) end
+    end
+
+    local hit = 0
+    if GetHitModifier then
+        local okHit, val = pcall(GetHitModifier)
+        if okHit and type(val) == "number" then hit = val end
+    end
+
+    return {
+        hp = hp,
+        armor = armor,
+        str = str,
+        agi = agi,
+        sta = sta,
+        intel = intel,
+        spi = spi,
+        ap = ap,
+        crit = crit,
+        sp = sp,
+        heal = heal,
+        hit = hit,
+    }
+end
+
+-- Zjisti, zda ma hrac dany item nasazeny na sobe nebo v batohu / bance
+function NS.HasItemInBagsOrEquipped(itemId, itemName)
+    local id = tonumber(itemId)
+    local p = NS.livePlayer
+
+    -- 1) Zkontroluj nasazene sloty 1-19
+    if p and type(p.gear) == "table" then
+        for slot = 1, 19 do
+            local eq = p.gear[slot]
+            if eq then
+                if id and id > 0 and eq.id == id then
+                    return true, "equipped"
+                end
+                if itemName and eq.name and string.lower(eq.name) == string.lower(itemName) then
+                    return true, "equipped"
+                end
+            end
+        end
+    end
+
+    -- 2) Rychla kontrola GetItemCount (vcetne batohu)
+    if id and id > 0 and GetItemCount then
+        local okC, cnt = pcall(GetItemCount, id, false)
+        if okC and type(cnt) == "number" and cnt > 0 then
+            return true, "bag"
+        end
+    end
+
+    -- 3) Sken slotu batohu 0..4 (pro jistotu na vsech verzich kontejneroveho API)
+    if id and id > 0 then
+        local getSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+        local getItemId = (C_Container and C_Container.GetContainerItemID) or GetContainerItemID
+        if getSlots and getItemId then
+            for bag = 0, 4 do
+                local okS, numSlots = pcall(getSlots, bag)
+                if okS and type(numSlots) == "number" and numSlots > 0 then
+                    for slot = 1, numSlots do
+                        local okI, bagItemId = pcall(getItemId, bag, slot)
+                        if okI and bagItemId == id then
+                            return true, "bag"
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return false, nil
+end
+
 function NS.IsItemEquipped(slotGuide, tier, playerObj)
     local p = playerObj or NS.GetDisplayPlayer()
     local equipped = p.gear and p.gear[slotGuide.slot]
@@ -850,6 +1043,9 @@ NS.SafeRegisterEvent(eventFrame, "ZONE_CHANGED_NEW_AREA")
 NS.SafeRegisterEvent(eventFrame, "QUEST_LOG_UPDATE")
 NS.SafeRegisterEvent(eventFrame, "UNIT_INVENTORY_CHANGED")
 NS.SafeRegisterEvent(eventFrame, "PLAYER_EQUIPMENT_CHANGED")
+NS.SafeRegisterEvent(eventFrame, "CHARACTER_POINTS_CHANGED")
+NS.SafeRegisterEvent(eventFrame, "PLAYER_TALENT_UPDATE")
+NS.SafeRegisterEvent(eventFrame, "BAG_UPDATE_DELAYED")
 NS.SafeRegisterEvent(eventFrame, "PLAYER_LOGOUT")
 
 eventFrame:SetScript("OnEvent", function(self, evt, argA)

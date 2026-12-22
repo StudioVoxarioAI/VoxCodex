@@ -131,7 +131,7 @@ NS.Data.Zones = {
         quests = { "Endgame linie na Mount Hyjal (54-60)", "Level 60 raidovy obsah" },
     },
 
-    -- ORIENTACNI CLASSIC / NEOVERENE ZONY (verified = false)
+    -- ORIENTACNI / NEOVERENE ZONY (verified = false)
     -- Pozn.: U techto zon drzte pouze zakladni orientacni rozsah bez vymyslenych slibu.
     {
         id = "alliance-start",
@@ -366,7 +366,7 @@ NS.Data.ZoneHoverDB = {
     -- Neoverene / Orientacni lokace (verified = false)
     ["barrow deeps"]         = { minLvl = 45, maxLvl = 56, factionGroup = "Both",     isForever = true,  verified = false, dungeons = "Barrow Deeps (48-56)" },
 
-    -- Eastern Kingdoms (orientacni Classic)
+    -- Eastern Kingdoms (orientacni)
     ["elwynn forest"]        = { minLvl = 1,  maxLvl = 10, factionGroup = "Alliance", verified = false, dungeons = "The Stockade (22-28)" },
     ["dun morogh"]           = { minLvl = 1,  maxLvl = 10, factionGroup = "Alliance", verified = false, dungeons = "Gnomeregan (26-34)" },
     ["tirisfal glades"]      = { minLvl = 1,  maxLvl = 10, factionGroup = "Horde",    verified = false, dungeons = "Scarlet Monastery (30-42)" },
@@ -390,7 +390,7 @@ NS.Data.ZoneHoverDB = {
     ["eastern plaguelands"]  = { minLvl = 53, maxLvl = 60, factionGroup = "Both",     verified = false, dungeons = "Stratholme (58-60) | Naxxramas" },
     ["deadwind pass"]        = { minLvl = 55, maxLvl = 60, factionGroup = "Both",     verified = false, dungeons = nil },
 
-    -- Kalimdor (orientacni Classic)
+    -- Kalimdor (orientacni)
     ["durotar"]              = { minLvl = 1,  maxLvl = 10, factionGroup = "Horde",    verified = false, dungeons = "Ragefire Chasm (13-18)" },
     ["mulgore"]              = { minLvl = 1,  maxLvl = 10, factionGroup = "Horde",    verified = false, dungeons = nil },
     ["teldrassil"]           = { minLvl = 1,  maxLvl = 10, factionGroup = "Alliance", verified = false, dungeons = nil },

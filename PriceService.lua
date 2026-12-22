@@ -163,7 +163,7 @@ local function QueryAuctionator(itemId)
 end
 
 local function QueryAux(itemId)
-    -- aux-addon (Classic / Vanilla / Classic+)
+    -- aux-addon (WoW Forever)
     local itemKey = tostring(itemId) .. ":0"
 
     if type(aux) == "table" then

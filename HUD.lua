@@ -238,7 +238,24 @@ function NS.UpdateHUD()
     local rawDung = (adv.recDungeons and adv.recDungeons[1]) or (adv.milestone and adv.milestone.dungeons and adv.milestone.dungeons[1]) or ""
     hud.dungLine:SetText("|cff8c8270Dungeon:|r |cffe8e2d5" .. FormatDungeonWithColor(rawDung, p.level) .. "|r")
 
-    -- 6. Ikona zamku v hlavicce (jediny ukazatel zamceni, zadny duplicitni text dole!)
+    -- 6. Ikona zamku + prepinac upozorneni na nevhodnou zonu v hlavicce
+    if hud.zoneWarnBtn then
+        if s.showWrongZoneWarning then
+            hud.zoneWarnBtn.baseBg = NS.THEME.bgAmber
+            hud.zoneWarnBtn.baseBr = NS.THEME.borderAmber
+            hud.zoneWarnBtn.labelText:SetText("|cfffbbf24!|r")
+            hud.zoneWarnBtn.tipTitle = "Upozorneni na nevhodnou zonu: ZAP"
+            hud.zoneWarnBtn.tipBody = "Klikni pro VYPNUTI vyskakovacich varovani pri vstupu do nevhodne zony (ulozi se natrvalo)."
+        else
+            hud.zoneWarnBtn.baseBg = NS.THEME.bgBtn
+            hud.zoneWarnBtn.baseBr = NS.THEME.borderCard
+            hud.zoneWarnBtn.labelText:SetText("|cff6e6659!|r")
+            hud.zoneWarnBtn.tipTitle = "Upozorneni na nevhodnou zonu: VYP"
+            hud.zoneWarnBtn.tipBody = "Varovani pri zmene zony jsou vypnuta. Klikni pro opetovne ZAPNUTI."
+        end
+        NS.ApplyFlatBackdrop(hud.zoneWarnBtn, hud.zoneWarnBtn.baseBg, hud.zoneWarnBtn.baseBr)
+    end
+
     if s.locked then
         hud.lockIco:SetTexture("Interface\\Buttons\\LockButton-Locked-Up")
         hud.lockBtn.baseBg = NS.THEME.bgActiveTab
@@ -345,10 +362,22 @@ function NS.InitHUD()
     f.lockBtn = lockBtn
     f.lockIco = lockIco
 
+    local zoneWarnBtn = CreateFlatHudBtn(header, "VoxCodexHUDZoneWarn", 18, 18, "|cfffbbf24!|r", function()
+        local s = NS.EnsureDB()
+        s.showWrongZoneWarning = not s.showWrongZoneWarning
+        if not s.showWrongZoneWarning and NS.HideAdvisorBanner then
+            NS.HideAdvisorBanner()
+        end
+        NS.UpdateHUD()
+        NS.Print("Upozorneni na nevhodnou zonu: " .. (s.showWrongZoneWarning and "|cff34d399ZAPNUTY|r" or "|cffef4444VYPNUTY|r"))
+    end)
+    zoneWarnBtn:SetPoint("RIGHT", lockBtn, "LEFT", -4, 0)
+    f.zoneWarnBtn = zoneWarnBtn
+
     local openBtn = CreateFlatHudBtn(header, "VoxCodexHUDOpen", 48, 18, "|cfffff0b3Codex|r", function()
         if NS.ToggleMainWindow then NS.ToggleMainWindow() end
     end, "gold")
-    openBtn:SetPoint("RIGHT", lockBtn, "LEFT", -4, 0)
+    openBtn:SetPoint("RIGHT", zoneWarnBtn, "LEFT", -4, 0)
     openBtn.tipTitle = "Otevrit VoxCodex"
     openBtn.tipBody = "Otevre hlavni okno pruvodce (/vcx)."
 

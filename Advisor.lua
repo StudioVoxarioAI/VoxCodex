@@ -132,11 +132,35 @@ local function EnsureBanner()
     actBtn:Hide()
     f.actionBtn = actBtn
 
+    local muteBtn = CreateFrame("Button", nil, body, NS.BACKDROP_TEMPLATE)
+    muteBtn:SetWidth(122)
+    muteBtn:SetHeight(22)
+    muteBtn:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
+    NS.ApplyFlatBackdrop(muteBtn, NS.THEME.bgBtn, NS.THEME.borderCard)
+    local muteTxt = muteBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    muteTxt:SetPoint("CENTER", muteBtn, "CENTER", 0, 0)
+    muteTxt:SetText("|cff8c8270Uz neukazovat|r")
+    muteBtn:SetScript("OnClick", function()
+        local s = NS.EnsureDB()
+        s.showWrongZoneWarning = false
+        f:Hide()
+        if NS.UpdateHUD then NS.UpdateHUD() end
+        NS.Print("Upozorneni na nevhodnou zonu bylo |cffef4444VYPNUTO|r (lze kdykoli zapnout v Nastaveni nebo na Mini-HUDu).")
+    end)
+    muteBtn:Hide()
+    f.muteBtn = muteBtn
+
     banner = f
     return f
 end
 
-function NS.ShowAdvisorBanner(title, text, kind, actionLabel, onAction)
+function NS.HideAdvisorBanner()
+    if banner and banner:IsShown() then
+        banner:Hide()
+    end
+end
+
+function NS.ShowAdvisorBanner(title, text, kind, actionLabel, onAction, showZoneMuteBtn)
     local s = NS.EnsureDB()
     if not s.advisorEnabled then return end
 
@@ -167,6 +191,14 @@ function NS.ShowAdvisorBanner(title, text, kind, actionLabel, onAction)
         f.actionBtn:Show()
     else
         f.actionBtn:Hide()
+    end
+
+    if f.muteBtn then
+        if showZoneMuteBtn then
+            f.muteBtn:Show()
+        else
+            f.muteBtn:Hide()
+        end
     end
 
     isCollapsed = false
@@ -242,7 +274,7 @@ function NS.InitTooltipAdvisor()
             end
         end)
     elseif GameTooltip and GameTooltip.HookScript then
-        -- Standardni Classic Era / WotLK / 1.60.2 hook
+        -- Standardni OnTooltipSetItem hook (WoW Forever 1.60.2)
         pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipSetItem", OnTooltipSetItemHandler)
     end
 
@@ -367,6 +399,7 @@ end
 function NS.OnAdvisorZoneChanged()
     local s = NS.EnsureDB()
     if not s.advisorEnabled then return end
+    if not s.showWrongZoneWarning then return end
 
     local adv = NS.GetProgressionAdvice(true)
     local curName = adv.player.zone or ""
@@ -384,7 +417,8 @@ function NS.OnAdvisorZoneChanged()
             "Ukazat idealni na mape",
             function()
                 if NS.OpenMainTab then NS.OpenMainTab("map") end
-            end
+            end,
+            true
         )
     end
 end
