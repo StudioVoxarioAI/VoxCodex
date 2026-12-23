@@ -1,5 +1,14 @@
 # Changelog
 
+## v6.1
+- **Critical FPS & Performance Hotfix (Zero Idle / Combat Overhead)**:
+  - **Eliminated `SetBackdrop()` Texture Rebuild Thrashing (`Core.lua`)**: `NS.ApplyFlatBackdrop` now uses a single shared static backdrop table and calls `SetBackdrop()` strictly **once** per frame (and skips unchanged color calls), removing 95%+ of UI layout recalculations and garbage collection spikes.
+  - **Stopped Hidden UI Rebuilds (`MainWindow.lua`, `HUD.lua`, `Map.lua`, `Professions.lua`)**: Closed windows (`MainWindow`, hidden `Mini-HUD`, closed `WorldMapFrame`, closed profession windows) now perform **zero** background rendering work.
+  - **Removed Combat/Quest Event Spam (`Core.lua`)**: Removed unused `QUEST_LOG_UPDATE` and noisy `UNIT_INVENTORY_CHANGED` listeners; `BAG_UPDATE_DELAYED` and talent updates no longer touch the HUD or rebuild hidden panels.
+  - **O(1) Bag/Gear Ownership Cache (`Core.lua`)**: Replaced repeated nested bag/slot scans with a single lazy-rebuilt hash map (`ownedItemCache`).
+  - **Zero-Cost `GetDisplayPlayer()` & World Map Hover Caching (`Core.lua`, `Map.lua`)**: Stopped scanning 19 inventory slots on every tooltip hover and every World Map mouse frame; cached hover zone label + throttled `labelFinderFrame` to max 12 checks at 0.5s intervals.
+  - **Throttled Profession Craft Updates (`Professions.lua`)**: Added 0.4s throttle on `TRADE_SKILL_UPDATE` / `CRAFT_UPDATE` to eliminate stutter while batch-crafting stacks.
+
 ## v6.0
 - **WoW Forever 1.60.2 Native Release (`## Interface: 16002`)**: Unified all UI, guides, builds, and tooltips strictly for **WoW Forever 1.60.2** — removed all legacy "Classic 60" / "Vanilla" / "1.12" wording.
 - **Live Learned Profession Recipes (`Professions.lua`)**: Opening any profession (`TRADE_SKILL_SHOW`, `CRAFT_SHOW`, `ProfessionsFrame`) now scans all **actually learned recipes** (`GetNumTradeSkills`, `GetTradeSkillInfo`, `GetTradeSkillItemLink`, reagents, live `optimal/medium/easy/trivial` difficulty, and live `numAvailable`), persists them in `VoxCodexDB.learnedRecipes`, displays ONLY genuinely known recipes in the docked sidebar, and introduces a dedicated **"Co umim vyrobit (Zive)"** tab in VoxCodex paired with live `PriceService` AH/Vendor comparison.

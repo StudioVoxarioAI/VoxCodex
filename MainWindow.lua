@@ -3058,8 +3058,13 @@ local TAB_TITLES = {
     cheatsheet  = "TAHAK PRO HRANI  *  STATY, ROTACE & ENCHANTY",
 }
 
-function NS.RefreshMainWindow()
+function NS.IsMainWindowShown()
+    return (mainFrame ~= nil) and (mainFrame:IsShown() == true)
+end
+
+function NS.RefreshMainWindow(forceRefresh)
     if not mainFrame then return end
+    if (not forceRefresh) and (not mainFrame:IsShown()) then return end
 
     local p = NS.GetDisplayPlayer()
     local clsInfo = NS.GetClassInfo(p.class)
@@ -3172,8 +3177,8 @@ function NS.ToggleMainWindow()
         mainFrame:Hide()
     else
         NS.RefreshPlayerData(false, false)
-        NS.RefreshMainWindow()
         mainFrame:Show()
+        NS.RefreshMainWindow(true)
         local s = NS.EnsureDB()
         if not s.seenGuide then
             NS.OpenModal("guide")
@@ -3195,8 +3200,8 @@ function NS.OpenMainTab(tabId)
         uiState.searchText = ""
     end
     NS.RefreshPlayerData(false, false)
-    NS.RefreshMainWindow()
     mainFrame:Show()
+    NS.RefreshMainWindow(true)
 end
 
 function NS.OpenWikiCategory(cat)
@@ -3209,8 +3214,8 @@ function NS.OpenWikiCategory(cat)
         uiState.searchText = ""
     end
     NS.RefreshPlayerData(false, false)
-    NS.RefreshMainWindow()
     mainFrame:Show()
+    NS.RefreshMainWindow(true)
 end
 
 function NS.OpenWikiEntry(wikiId)
@@ -3237,8 +3242,8 @@ function NS.OpenWikiEntry(wikiId)
         uiState.searchText = ""
     end
     NS.RefreshPlayerData(false, false)
-    NS.RefreshMainWindow()
     mainFrame:Show()
+    NS.RefreshMainWindow(true)
 end
 
 function NS.OpenWikiForZone(zoneId)
@@ -3266,8 +3271,8 @@ function NS.OpenProfessionsTab(profId)
         uiState.searchText = ""
     end
     NS.RefreshPlayerData(false, false)
-    NS.RefreshMainWindow()
     mainFrame:Show()
+    NS.RefreshMainWindow(true)
 end
 
 function NS.ResetMainWindowPosition()

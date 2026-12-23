@@ -113,19 +113,32 @@ function NS.SetSolidColor(tex, r, g, b, a)
     end
 end
 
+local FLAT_BACKDROP = {
+    bgFile = "Interface\\Buttons\\WHITE8x8",
+    edgeFile = "Interface\\Buttons\\WHITE8x8",
+    tile = false,
+    edgeSize = 1,
+    insets = { left = 0, right = 0, top = 0, bottom = 0 },
+}
+
 function NS.ApplyFlatBackdrop(frame, bg, border)
     if not frame or not frame.SetBackdrop then return end
     local bgC = bg or NS.THEME.bgCard
     local brC = border or NS.THEME.borderCard
-    frame:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8x8",
-        edgeFile = "Interface\\Buttons\\WHITE8x8",
-        tile = false,
-        edgeSize = 1,
-        insets = { left = 0, right = 0, top = 0, bottom = 0 },
-    })
-    frame:SetBackdropColor(bgC[1], bgC[2], bgC[3], bgC[4] or 1)
-    frame:SetBackdropBorderColor(brC[1], brC[2], brC[3], brC[4] or 1)
+    if not frame._vcBackdropInit then
+        frame:SetBackdrop(FLAT_BACKDROP)
+        frame._vcBackdropInit = true
+    end
+    local r1, g1, b1, a1 = bgC[1], bgC[2], bgC[3], bgC[4] or 1
+    if frame._vcBgR ~= r1 or frame._vcBgG ~= g1 or frame._vcBgB ~= b1 or frame._vcBgA ~= a1 then
+        frame:SetBackdropColor(r1, g1, b1, a1)
+        frame._vcBgR, frame._vcBgG, frame._vcBgB, frame._vcBgA = r1, g1, b1, a1
+    end
+    local r2, g2, b2, a2 = brC[1], brC[2], brC[3], brC[4] or 1
+    if frame._vcBrR ~= r2 or frame._vcBrG ~= g2 or frame._vcBrB ~= b2 or frame._vcBrA ~= a2 then
+        frame:SetBackdropBorderColor(r2, g2, b2, a2)
+        frame._vcBrR, frame._vcBrG, frame._vcBrB, frame._vcBrA = r2, g2, b2, a2
+    end
 end
 
 function NS.ApplyDialogBackdrop(frame)
@@ -306,7 +319,7 @@ function NS.RefreshPlayerData(saveToDB, verbose, overrideLevel)
     return true
 end
 
--- Vraci aktualne zobrazovanou postavu (pri zivem rezimu VZDY nacte cerstva WoW data!)
+-- Vraci aktualne zobrazovanou postavu (lehke O(1) cteni bez zbytecneho skenovani 19 slotu pri kazdem volani!)
 function NS.GetDisplayPlayer()
     if NS.preview.enabled then
         return {
@@ -322,20 +335,11 @@ function NS.GetDisplayPlayer()
         }
     end
 
-    -- Vzdy osvez ziva data postavy (classa + level + zona), aby nikdy nezustal stary fallback
-    NS.RefreshPlayerData(false, false)
+    if not NS.livePlayer.loaded then
+        NS.RefreshPlayerData(false, false)
+    end
 
-    return {
-        isPreview = false,
-        name = NS.livePlayer.name,
-        realm = NS.livePlayer.realm,
-        class = NS.livePlayer.class,
-        level = NS.ClampLevel(NS.livePlayer.level),
-        zone = NS.livePlayer.zone,
-        faction = NS.livePlayer.faction,
-        gear = NS.livePlayer.gear,
-        gearCount = NS.livePlayer.gearCount,
-    }
+    return NS.livePlayer
 end
 
 -- =========================================================================
@@ -762,53 +766,68 @@ function NS.GetLivePlayerStats()
     }
 end
 
--- Zjisti, zda ma hrac dany item nasazeny na sobe nebo v batohu / bance
-function NS.HasItemInBagsOrEquipped(itemId, itemName)
-    local id = tonumber(itemId)
-    local p = NS.livePlayer
+-- O(1) cache vlastnenych itemu (nasazene + batohy) - prestavi se jen kdyz se zmeni gear/batohy!
+local ownedItemCache = {}
+local ownedNameCache = {}
+local ownedCacheDirty = true
 
-    -- 1) Zkontroluj nasazene sloty 1-19
-    if p and type(p.gear) == "table" then
-        for slot = 1, 19 do
-            local eq = p.gear[slot]
-            if eq then
-                if id and id > 0 and eq.id == id then
-                    return true, "equipped"
-                end
-                if itemName and eq.name and string.lower(eq.name) == string.lower(itemName) then
-                    return true, "equipped"
-                end
-            end
-        end
-    end
+function NS.MarkOwnedItemsDirty()
+    ownedCacheDirty = true
+end
 
-    -- 2) Rychla kontrola GetItemCount (vcetne batohu)
-    if id and id > 0 and GetItemCount then
-        local okC, cnt = pcall(GetItemCount, id, false)
-        if okC and type(cnt) == "number" and cnt > 0 then
-            return true, "bag"
-        end
-    end
+local function RebuildOwnedItemCache()
+    ownedItemCache = {}
+    ownedNameCache = {}
+    ownedCacheDirty = false
 
-    -- 3) Sken slotu batohu 0..4 (pro jistotu na vsech verzich kontejneroveho API)
-    if id and id > 0 then
-        local getSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
-        local getItemId = (C_Container and C_Container.GetContainerItemID) or GetContainerItemID
-        if getSlots and getItemId then
-            for bag = 0, 4 do
-                local okS, numSlots = pcall(getSlots, bag)
-                if okS and type(numSlots) == "number" and numSlots > 0 then
-                    for slot = 1, numSlots do
-                        local okI, bagItemId = pcall(getItemId, bag, slot)
-                        if okI and bagItemId == id then
-                            return true, "bag"
-                        end
+    -- 1) Batohy 0..4
+    local getSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+    local getItemId = (C_Container and C_Container.GetContainerItemID) or GetContainerItemID
+    if getSlots and getItemId then
+        for bag = 0, 4 do
+            local okS, numSlots = pcall(getSlots, bag)
+            if okS and type(numSlots) == "number" and numSlots > 0 then
+                for slot = 1, numSlots do
+                    local okI, bagItemId = pcall(getItemId, bag, slot)
+                    if okI and bagItemId and bagItemId > 0 then
+                        ownedItemCache[bagItemId] = "bag"
                     end
                 end
             end
         end
     end
 
+    -- 2) Nasazene sloty 1-19 (prepise "bag" na "equipped")
+    local p = NS.livePlayer
+    if p and type(p.gear) == "table" then
+        for slot = 1, 19 do
+            local eq = p.gear[slot]
+            if eq then
+                if eq.id and eq.id > 0 then
+                    ownedItemCache[eq.id] = "equipped"
+                end
+                if eq.name and eq.name ~= "" then
+                    ownedNameCache[string.lower(eq.name)] = "equipped"
+                end
+            end
+        end
+    end
+end
+
+-- Zjisti v O(1) case, zda ma hrac dany item nasazeny na sobe nebo v batohu
+function NS.HasItemInBagsOrEquipped(itemId, itemName)
+    if ownedCacheDirty then
+        RebuildOwnedItemCache()
+    end
+    local id = tonumber(itemId)
+    if id and id > 0 then
+        local w = ownedItemCache[id]
+        if w then return true, w end
+    end
+    if itemName and itemName ~= "" then
+        local w2 = ownedNameCache[string.lower(itemName)]
+        if w2 then return true, w2 end
+    end
     return false, nil
 end
 
@@ -995,9 +1014,20 @@ end
 
 function NS.RefreshAllUI()
     if NS.UpdateHUD then NS.UpdateHUD() end
-    if NS.RefreshMainWindow then NS.RefreshMainWindow() end
-    if NS.UpdateWorldMapPins then NS.UpdateWorldMapPins() end
-    if NS.RefreshProfessionSidebar then NS.RefreshProfessionSidebar() end
+    if NS.RefreshMainWindow and NS.IsMainWindowShown and NS.IsMainWindowShown() then
+        NS.RefreshMainWindow()
+    end
+    if NS.UpdateWorldMapPins and WorldMapFrame and WorldMapFrame:IsShown() then
+        NS.UpdateWorldMapPins()
+    end
+    if NS.RefreshProfessionSidebar then
+        if (TradeSkillFrame and TradeSkillFrame:IsShown())
+            or (CraftFrame and CraftFrame:IsShown())
+            or (ProfessionsFrame and ProfessionsFrame:IsShown())
+        then
+            NS.RefreshProfessionSidebar()
+        end
+    end
 end
 
 -- Jednorazovy zpozdeny refresh (0.5s) pro pripady, kdy WoW po loginu/level-upu donacita zonu/level
@@ -1028,11 +1058,11 @@ local function ScheduleDelayedRefresh(seconds)
 end
 
 -- =========================================================================
--- EVENT DISPATCHER (vsechny pozadovane herni eventy + okamzite prekresleni)
+-- EVENT DISPATCHER (0% CPU v boji a necinnosti - zadny QUEST_LOG / UNIT_INVENTORY spam!)
 -- =========================================================================
 local eventFrame = CreateFrame("Frame", "VoxCodexEventFrame")
 local announced = false
-local lastQuestUpdate = 0
+local lastBagRefresh = 0
 
 NS.SafeRegisterEvent(eventFrame, "ADDON_LOADED")
 NS.SafeRegisterEvent(eventFrame, "PLAYER_LOGIN")
@@ -1040,8 +1070,6 @@ NS.SafeRegisterEvent(eventFrame, "PLAYER_ENTERING_WORLD")
 NS.SafeRegisterEvent(eventFrame, "PLAYER_LEVEL_UP")
 NS.SafeRegisterEvent(eventFrame, "PLAYER_XP_UPDATE")
 NS.SafeRegisterEvent(eventFrame, "ZONE_CHANGED_NEW_AREA")
-NS.SafeRegisterEvent(eventFrame, "QUEST_LOG_UPDATE")
-NS.SafeRegisterEvent(eventFrame, "UNIT_INVENTORY_CHANGED")
 NS.SafeRegisterEvent(eventFrame, "PLAYER_EQUIPMENT_CHANGED")
 NS.SafeRegisterEvent(eventFrame, "CHARACTER_POINTS_CHANGED")
 NS.SafeRegisterEvent(eventFrame, "PLAYER_TALENT_UPDATE")
@@ -1056,6 +1084,7 @@ eventFrame:SetScript("OnEvent", function(self, evt, argA)
         if a1 == NS.ADDON_NAME then
             NS.EnsureDB()
             NS.RefreshPlayerData(false, false)
+            NS.MarkOwnedItemsDirty()
             SafeCallInit("PriceService", NS.InitPriceService)
             SafeCallInit("HUD", NS.InitHUD)
             SafeCallInit("MainWindow", NS.InitMainWindow)
@@ -1073,26 +1102,41 @@ eventFrame:SetScript("OnEvent", function(self, evt, argA)
         return
     end
 
-    if e == "UNIT_INVENTORY_CHANGED" and a1 and a1 ~= "player" then
+    -- Zmena batohu: jen oznac cache jako dirty a prekresli POUZE pokud je otevrene hlavni okno!
+    if e == "BAG_UPDATE_DELAYED" then
+        NS.MarkOwnedItemsDirty()
+        if NS.IsMainWindowShown and NS.IsMainWindowShown() then
+            local now = (GetTime and GetTime()) or 0
+            if now - lastBagRefresh >= 0.4 then
+                lastBagRefresh = now
+                if NS.RefreshMainWindow then pcall(NS.RefreshMainWindow) end
+            end
+        end
         return
     end
 
-    if e == "QUEST_LOG_UPDATE" then
-        local now = (GetTime and GetTime()) or 0
-        if now - lastQuestUpdate < 0.25 then
-            return
+    -- Zmena talentu: prekresli POUZE pokud je otevrene hlavni okno!
+    if e == "CHARACTER_POINTS_CHANGED" or e == "PLAYER_TALENT_UPDATE" then
+        if NS.IsMainWindowShown and NS.IsMainWindowShown() then
+            if NS.RefreshMainWindow then pcall(NS.RefreshMainWindow) end
         end
-        lastQuestUpdate = now
+        return
     end
 
-    SafeCallInit("PriceService", NS.InitPriceService)
-    SafeCallInit("HUD", NS.InitHUD)
-    SafeCallInit("MainWindow", NS.InitMainWindow)
-    SafeCallInit("MinimapButton", NS.InitMinimapButton)
-    SafeCallInit("SmartAdvisor", NS.InitSmartAdvisor)
-    SafeCallInit("WorldMapHook", NS.InitWorldMapHook)
-    SafeCallInit("AuctionScanner", NS.InitAuctionScanner)
-    SafeCallInit("Professions", NS.InitProfessionsAdvisor)
+    -- Zmena nasazeneho gearu: obnov gear + cache, prekresli jen pokud je otevrene hlavni okno
+    if e == "PLAYER_EQUIPMENT_CHANGED" then
+        NS.RefreshPlayerData(false, false)
+        NS.MarkOwnedItemsDirty()
+        if NS.IsMainWindowShown and NS.IsMainWindowShown() then
+            if NS.RefreshMainWindow then pcall(NS.RefreshMainWindow) end
+        end
+        return
+    end
+
+    if e == "PLAYER_LOGOUT" then
+        NS.RefreshPlayerData(true, false)
+        return
+    end
 
     -- Pri PLAYER_LEVEL_UP obsahuje a1 NOVY level (UnitLevel jeste muze vracet stary!)
     local overrideLevel = nil
@@ -1101,6 +1145,7 @@ eventFrame:SetScript("OnEvent", function(self, evt, argA)
     end
 
     NS.RefreshPlayerData(true, false, overrideLevel)
+    NS.MarkOwnedItemsDirty()
     NS.RefreshAllUI()
 
     if e == "PLAYER_LEVEL_UP" and NS.OnAdvisorLevelUp then

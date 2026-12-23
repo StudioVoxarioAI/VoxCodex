@@ -110,7 +110,7 @@ end
 -- LEHKA AKTUALIZACE XP BARU (vola se i pri PLAYER_XP_UPDATE bez prekresleni celeho UI)
 -- =========================================================================
 function NS.UpdateHUDXP()
-    if not hud or not hud.xpBar then return end
+    if not hud or not hud.xpBar or not hud:IsShown() then return end
     local lvl = NS.ClampLevel((UnitLevel and UnitLevel("player")) or NS.livePlayer.level or 1)
     local barW = hud.xpTrack:GetWidth() or 278
 
@@ -161,8 +161,7 @@ function NS.ApplyHUDPosition()
 end
 
 function NS.UpdateHUD()
-    if not hud then return end
-    NS.RefreshPlayerData(false, false)
+    if not hud or not hud:IsShown() then return end
     local s = NS.EnsureDB()
     local adv = NS.GetProgressionAdvice(true)
     local p = adv.player

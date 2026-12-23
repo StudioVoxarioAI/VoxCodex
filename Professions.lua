@@ -14,6 +14,8 @@ local profSidebar = nil
 local profCollapseTab = nil
 local currentHostFrame = nil
 local currentOpenProfId = nil
+local lastProfScanTime = 0
+local lastProfUpdateTime = 0
 
 -- Univerzalni WoW SkillLine ID -> VoxCodex profId (funguje bez ohledu na lokalizaci)
 local SKILL_LINE_TO_ID = {
@@ -1184,20 +1186,32 @@ function NS.InitProfessionsAdvisor()
             return
         end
 
-        if e == "TRADE_SKILL_SHOW" or e == "TRADE_SKILL_UPDATE" or e == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
+        if e == "TRADE_SKILL_SHOW" or e == "TRADE_SKILL_DATA_SOURCE_CHANGED" or e == "CRAFT_SHOW" then
             TryHookTradeSkillUI()
-            TryHookModernProfessionsUI()
-            pcall(NS.RefreshProfessionSidebar)
-            if NS.RefreshMainWindow then pcall(NS.RefreshMainWindow) end
-        elseif e == "CRAFT_SHOW" or e == "CRAFT_UPDATE" then
             TryHookCraftUI()
+            TryHookModernProfessionsUI()
+            lastProfUpdateTime = (GetTime and GetTime()) or 0
             pcall(NS.RefreshProfessionSidebar)
-            if NS.RefreshMainWindow then pcall(NS.RefreshMainWindow) end
+            if NS.RefreshMainWindow and NS.IsMainWindowShown and NS.IsMainWindowShown() then
+                pcall(NS.RefreshMainWindow)
+            end
+        elseif e == "TRADE_SKILL_UPDATE" or e == "CRAFT_UPDATE" then
+            local now = (GetTime and GetTime()) or 0
+            if now - lastProfUpdateTime < 0.4 then return end
+            lastProfUpdateTime = now
+            pcall(NS.RefreshProfessionSidebar)
+            if NS.RefreshMainWindow and NS.IsMainWindowShown and NS.IsMainWindowShown() then
+                pcall(NS.RefreshMainWindow)
+            end
         elseif e == "TRADE_SKILL_CLOSE" or e == "CRAFT_CLOSE" then
             pcall(NS.RefreshProfessionSidebar)
         elseif e == "SKILL_LINES_CHANGED" then
-            pcall(NS.RefreshProfessionSidebar)
-            if NS.RefreshMainWindow then pcall(NS.RefreshMainWindow) end
+            if (TradeSkillFrame and TradeSkillFrame:IsShown()) or (CraftFrame and CraftFrame:IsShown()) or (ProfessionsFrame and ProfessionsFrame:IsShown()) then
+                pcall(NS.RefreshProfessionSidebar)
+            end
+            if NS.RefreshMainWindow and NS.IsMainWindowShown and NS.IsMainWindowShown() then
+                pcall(NS.RefreshMainWindow)
+            end
         end
     end)
 end

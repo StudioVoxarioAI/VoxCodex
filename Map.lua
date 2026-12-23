@@ -19,6 +19,8 @@ local fcSubLabel = nil
 local nativeLabelsHooked = false
 local inHookGuard = false
 local labelFinderFrame = nil
+local lastAppliedZoneKey = nil
+local lastAppliedAnchor = nil
 
 -- =========================================================================
 -- KOMPLETNI DATABAZE HLAVNICH MEST & INDIVIDUALNICH ZON (WoW Forever)
@@ -251,24 +253,36 @@ local function ApplySubLabelNow()
     end
 
     if (not WorldMapFrame) or (not WorldMapFrame:IsShown()) or (nameFS.IsShown and not nameFS:IsShown()) then
-        sub:SetText("")
-        sub:Hide()
+        if lastAppliedZoneKey ~= "" then
+            sub:SetText("")
+            sub:Hide()
+            lastAppliedZoneKey = ""
+            lastAppliedAnchor = nil
+        end
         inHookGuard = false
         return
     end
 
-    local rawName = nameFS:GetText()
+    local rawName = nameFS:GetText() or ""
+    local anchorTo = nameFS
+    if descFS and descFS.IsShown and descFS:IsShown() then
+        local dTxt = descFS:GetText()
+        if dTxt and dTxt ~= "" then
+            anchorTo = descFS
+        end
+    end
+
+    -- Rychla cache: pokud se nezmenil nazev zony ani kotva, nedelej vubec nic (0% CPU pri pohybu mysi po mape!)
+    if rawName == lastAppliedZoneKey and anchorTo == lastAppliedAnchor then
+        inHookGuard = false
+        return
+    end
+    lastAppliedZoneKey = rawName
+    lastAppliedAnchor = anchorTo
+
     local subText = BuildUnderLabelText(rawName)
 
     if subText then
-        -- Pokud Blizzard sam zobrazuje popis (napr. "Contested Territory"), dej nas text ciste pod nej, jinak primo pod nazev
-        local anchorTo = nameFS
-        if descFS and descFS.IsShown and descFS:IsShown() then
-            local dTxt = descFS:GetText()
-            if dTxt and dTxt ~= "" then
-                anchorTo = descFS
-            end
-        end
         sub:ClearAllPoints()
         sub:SetPoint("TOP", anchorTo, "BOTTOM", 0, -2)
         sub:SetText(subText)
@@ -601,6 +615,9 @@ end
 -- HLAVNI AKTUALIZACE & INICIALIZACE HOOKU
 -- =========================================================================
 function NS.UpdateWorldMapPins()
+    if not WorldMapFrame or not WorldMapFrame:IsShown() then return end
+    lastAppliedZoneKey = nil
+    lastAppliedAnchor = nil
     EnsureMapSidebar()
     RefreshMapSidebarUI()
     AttachNativeLabelHooks()
@@ -761,13 +778,21 @@ function NS.InitWorldMapHook()
     AttachNativeLabelHooks()
 
     -- Pokud Blizzard vytvari AreaLabelFrame liny az pri prvnim otevreni mapy,
-    -- jednorazove ho najdeme pri prvnim OnShow a pak OnUpdate okamzite vypneme (0% CPU).
-    labelFinderFrame = CreateFrame("Frame", "VoxCodexWMLabelFinder", WorldMapFrame)
-    labelFinderFrame:SetScript("OnUpdate", function(self)
-        if AttachNativeLabelHooks() then
-            self:SetScript("OnUpdate", nil)
-        end
-    end)
+    -- zkontroluj max 1x za 0.5s (max 12 pokusu) a hned po pripojeni OnUpdate natrvalo vypni (0% CPU).
+    if not nativeLabelsHooked then
+        labelFinderFrame = CreateFrame("Frame", "VoxCodexWMLabelFinder", WorldMapFrame)
+        local finderElapsed = 0
+        local finderTries = 0
+        labelFinderFrame:SetScript("OnUpdate", function(self, dt)
+            finderElapsed = finderElapsed + (dt or arg1 or 0.05)
+            if finderElapsed < 0.5 then return end
+            finderElapsed = 0
+            finderTries = finderTries + 1
+            if AttachNativeLabelHooks() or finderTries >= 12 then
+                self:SetScript("OnUpdate", nil)
+            end
+        end)
+    end
 
     if WorldMapFrame.HookScript then
         pcall(WorldMapFrame.HookScript, WorldMapFrame, "OnShow", function()

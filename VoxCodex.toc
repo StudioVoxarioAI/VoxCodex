@@ -2,7 +2,7 @@
 ## Title: |cfff2d98cVoxCodex|r
 ## Notes: Pruvodce pro WoW Forever 1.60.2 (1-60): Zive profese, Dungeony & Loot, BiS prehled, WorldMap overlay (M), PriceService, Vsech 9 class, zive Talenty & Mini-HUD (/vcx).
 ## Author: StudioVoxario
-## Version: 6.0
+## Version: 6.1
 ## X-Curse-Project-ID: 1890131
 ## IconTexture: Interface\AddOns\VoxCodex\Media\Logo
 ## SavedVariables: VoxCodexDB
