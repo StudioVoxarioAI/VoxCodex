@@ -1,5 +1,8 @@
 # Changelog
 
+## v6.2
+- **Compatibility Hotfix**: Restored `## Interface: 16001, 16002` in `VoxCodex.toc` to fix the in-game "Incompatible" warning on the WoW Forever 1.60.2 client (whose internal TOC interface version is `16001`).
+
 ## v6.1
 - **Critical FPS & Performance Hotfix (Zero Idle / Combat Overhead)**:
   - **Eliminated `SetBackdrop()` Texture Rebuild Thrashing (`Core.lua`)**: `NS.ApplyFlatBackdrop` now uses a single shared static backdrop table and calls `SetBackdrop()` strictly **once** per frame (and skips unchanged color calls), removing 95%+ of UI layout recalculations and garbage collection spikes.
